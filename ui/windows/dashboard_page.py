@@ -35,7 +35,10 @@ class DashboardPage(Page):
             tiles.setColumnStretch(column, 1)
         self.body.addLayout(tiles)
 
-        middle = QHBoxLayout()
+        panels = QWidget()
+        panels.setMaximumHeight(250)         # évite de grands panneaux vides sur les écrans hauts
+        middle = QHBoxLayout(panels)
+        middle.setContentsMargins(0, 0, 0, 0)
         middle.setSpacing(12)
         frame, self.health = panel()
         self.health.addWidget(label("État de la bibliothèque", "section"))
@@ -52,7 +55,7 @@ class DashboardPage(Page):
         box.addLayout(self.bars)
         box.addStretch()
         middle.addWidget(frame, 3)
-        self.body.addLayout(middle)
+        self.body.addWidget(panels)
 
         self.body.addWidget(label("Derniers composants importés", "section"))
         self.model = ComponentModel(app.library, self)

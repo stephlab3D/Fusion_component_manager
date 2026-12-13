@@ -11,6 +11,7 @@ def label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
     result = QLabel(text)
     result.setObjectName(name)
     result.setWordWrap(wrap)
+    result.setIndent(0)
     return result
 
 
