@@ -27,6 +27,39 @@ Le classement automatique se base sur le nom du fichier et de ses dossiers. C'es
 Exemples : `6204-2RS`, `M4x20`, `JST-XH`, `condensateur 100 µF 400 V`, `diamètre 10`, `longueur 25`.
 Les mots français et anglais courants sont équivalents (roulement / bearing). Sans correspondance exacte, les références les plus proches sont proposées et signalées comme telles.
 
+## Collection mécanique
+
+La page **Collection mécanique** montre les pièces rangées dans `FUSION_COMPONENT_LIBRARY/FUSION360_BIBLIOTHEQUE_MECANIQUE` (18 familles). Ce sont des composants comme les autres : même recherche, mêmes fiches, même visualiseur, même ouverture dans Fusion.
+
+- **Filtres** : famille, sous-famille, fabricant, format, état du contrôle.
+- **Compléter la collection** : interroge les sources libres et télécharge les pièces absentes. Interruptible, reprend où elle s'était arrêtée. Une pièce que tu as supprimée ne revient pas.
+- **Contrôler** : relit la sélection, ou toutes les pièces affichées, et compare leurs cotes à la référence.
+- **Ajouter des fichiers** : copie tes fichiers dans la sous-famille choisie. Un fichier déposé dans un dossier de la collection avec l'Explorateur est repris au scan suivant.
+- **Triangle** : références sans modèle libre, avec un lien par site. Télécharge le STEP avec ton compte, puis range-le avec « Ajouter des fichiers ».
+- **Rapports** : met à jour les cinq documents ci-dessous et ouvre le bilan.
+
+| État | Sens |
+|---|---|
+| Vérifié | fichier lisible, cotes conformes à la référence |
+| Importé, non contrôlé | fichier lisible, aucune cote fiable à comparer |
+| Vérification manuelle nécessaire | cotes différentes, ou fichier illisible |
+| Indisponible | aucun modèle libre utilisable, liens fournis |
+
+Noms : `FAMILLE_REFERENCE_DIMENSIONS_FABRICANT.ext`. `GENERIC` : fabricant non donné par la source. `_V2` : autre modèle de la même référence.
+
+Documents, à la racine de la collection (les versions précédentes vont dans `Anciens_rapports`) : `RAPPORT_COLLECTION_MECANIQUE.html`, `CATALOGUE_COMPOSANTS.html`, `RAPPORT_VERIFICATION.html`, `INDEX_COLLECTION.csv`, `REFERENCES_INDISPONIBLES.csv`.
+
+| Source | Contenu | Licence |
+|---|---|---|
+| step.parts | visserie, roulements, guidages, moteurs, profilés | MIT, CC-BY-SA 4.0 (KiCad), CC-BY 3.0 ; non précisée pour les modèles de constructeurs |
+| FreeCAD-library | profilés acier, pignons à chaîne, vérins, divers | CC-BY 3.0 |
+| Adafruit CAD Parts | 13 pièces en STEP et F3D d'origine | MIT |
+| BlacksmithAI | 14 pièces | gratuit avec attribution |
+
+Une partie du catalogue step.parts est générée en série et ne correspond pas aux références annoncées (poulies sans dents, engrenages lisses, rails aux mauvaises cotes). Ces séries, mesurées et regardées le 13/12/2026, sont écartées ; la liste et les motifs sont dans `collection/step_parts_rules.py` et dans le bilan.
+
+En ligne de commande : `.venv\Scripts\python -m collection [bibliothèque] [--etape 1..6] [--actualiser]`, application fermée.
+
 ## Visualiseur 3D
 
 Formats : STEP, STP, IGES, IGS, STL, 3MF. Les fichiers F3D sont propriétaires : seul l'aperçu enregistré par Fusion est montré.
@@ -97,7 +130,7 @@ Les sauvegardes contiennent la base, pas les fichiers CAO.
 
 ## Architecture
 
-`models` (données) ← `database` (SQLite) ← `services` (bibliothèque, recherche, conversions) ← `ui` (PySide6). `viewers` lit et affiche les modèles, `integrations/fusion360` parle à Fusion, `online` gère les catalogues et les téléchargements.
+`models` (données) ← `database` (SQLite) ← `services` (bibliothèque, recherche, conversions) ← `ui` (PySide6). `viewers` lit et affiche les modèles, `integrations/fusion360` parle à Fusion, `online` gère les catalogues et les téléchargements, `collection` la collection mécanique (sources, règles de classement, contrôle des cotes, rapports). Ses tables s'ajoutent à la base sans changer le schéma de la version 1.0.0.
 
 Choix techniques :
 

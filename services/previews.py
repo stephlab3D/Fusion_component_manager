@@ -54,7 +54,9 @@ def measured_fields(result: dict, item: Component) -> dict:
 
 
 def build_previews(library: Library, pool: ConversionPool, ctx: JobContext | None = None,
-                   ids: list[int] | None = None, on_batch=lambda ids: None) -> dict:
+                   ids: list[int] | None = None, on_batch=lambda ids: None,
+                   on_measured=lambda item, result: None) -> dict:
+    """`on_measured(composant, lecture)` reçoit la géométrie lue de chaque fichier."""
     ctx = ctx or JobContext()
     items = library.repo.get_many(ids) if ids is not None else library.repo.select(
         "c.preview_state = ?", (PREVIEW_PENDING,), order="c.size")
@@ -94,6 +96,8 @@ def build_previews(library: Library, pool: ConversionPool, ctx: JobContext | Non
         except queue.Empty:
             continue
         done += 1
+        if not result.get("cancelled"):
+            on_measured(item, result)
         if result["ok"]:
             values = dict(preview_state=PREVIEW_READY, preview_error="", thumbnail=target.name if target else "")
             if "size" in result:

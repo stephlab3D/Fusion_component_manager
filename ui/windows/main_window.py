@@ -14,6 +14,7 @@ from ui.dialogs.component_dialogs import FILE_FILTER, ImportDialog, show_report
 from ui.styles import theme
 from ui.widgets.common import StatusArea, label
 from ui.windows.browser_page import BrowserPage
+from ui.windows.collection_page import CollectionPage
 from ui.windows.dashboard_page import DashboardPage
 from ui.windows.downloads_page import DownloadsPage
 from ui.windows.files_page import FilesPage
@@ -64,6 +65,7 @@ class MainWindow(QMainWindow):
                 ("dashboard", "Tableau de bord", "dashboard", DashboardPage(app)),
                 ("all", "Tous les composants", "components", BrowserPage(app, "Tous les composants")),
                 ("mechanical", "Bibliothèque mécanique", "mechanical", BrowserPage(app, "Bibliothèque mécanique", MECHANICAL)),
+                ("collection", "Collection mécanique", "ruler", CollectionPage(app)),
                 ("electronic", "Bibliothèque électronique", "electronic", BrowserPage(app, "Bibliothèque électronique", ELECTRONIC)),
                 ("search", "Recherche avancée", "search", BrowserPage(app, "Recherche avancée", advanced=True)),
                 ("viewer", "Visualiseur 3D", "viewer", self.viewer),

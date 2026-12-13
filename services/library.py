@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from collection.tree import FAMILIES, ROOT_NAME, sub_label
 from config.paths import LibraryPaths
 from database import backup as db_backup
 from database.connection import Database
@@ -141,7 +142,10 @@ class Library:
             # Fichier rangé à la main dans la bibliothèque : son dossier fait foi.
             parts = path.relative_to(self.root).parts
             known = {c.folder.lower(): c.id for c in self.repo.categories()}
-            if len(parts) > 1 and parts[0].lower() in known:
+            if parts[0] == ROOT_NAME and len(parts) > 2 and parts[1] in FAMILIES:
+                category_id = category_id or self.category_by_folder(FAMILIES[parts[1]][1]).id
+                parts = (parts[0], *map(sub_label, parts[2:-1]), parts[-1])
+            elif len(parts) > 1 and parts[0].lower() in known:
                 category_id = category_id or known[parts[0].lower()]
             guess.subcategory = "/".join(parts[1:-1])
         values = dict(name=path.stem, path=str(path), format=FORMAT_LABELS[path.suffix.lower()],
@@ -153,8 +157,8 @@ class Library:
         return Component(**values)
 
     def import_files(self, sources: list[Path], ctx: JobContext | None = None, category_id: int | None = None,
-                     **extra) -> Report:
-        """Copie des fichiers dans la bibliothèque. Les originaux ne sont jamais touchés."""
+                     folder: Path | None = None, **extra) -> Report:
+        """Copie des fichiers dans la bibliothèque, ou dans `folder`. Les originaux ne sont jamais touchés."""
         ctx = ctx or JobContext()
         report, queue = Report(), []
         try:
@@ -167,7 +171,7 @@ class Library:
                 ctx.check()
                 ctx.progress(done, len(queue), source.name)
                 try:
-                    self._import_one(source, base, category_id, report, extra)
+                    self._import_one(source, base, category_id, report, extra, folder)
                 except (OSError, ValueError, LibraryError) as exc:
                     log.warning("Import impossible : %s (%s)", source, exc)
                     report.errors.append((str(source), str(exc)))
@@ -179,7 +183,8 @@ class Library:
                       "warning" if report.errors else "info")
         return report
 
-    def _import_one(self, source: Path, base: Path | None, category_id, report: Report, extra: dict) -> None:
+    def _import_one(self, source: Path, base: Path | None, category_id, report: Report, extra: dict,
+                    folder: Path | None) -> None:
         if source.suffix.lower() not in SUPPORTED_FORMATS:
             raise LibraryError(f"Format non pris en charge : {source.suffix or 'sans extension'}")
         if source.stat().st_size == 0:
@@ -189,9 +194,10 @@ class Library:
             report.duplicates.append((str(source), existing.name))
             return
         draft = self.describe(source, digest, True, category_id, base, **{"source": str(source), **extra})
-        folder = self.root / self.category(draft.category_id).folder
-        if base and draft.subcategory:
-            folder /= files.safe_name(draft.subcategory)
+        if folder is None:
+            folder = self.root / self.category(draft.category_id).folder
+            if base and draft.subcategory:
+                folder /= files.safe_name(draft.subcategory)
         target = files.copy_verified(source, folder, digest)
         draft.path, draft.name, draft.linked = str(target), target.stem, 0
         try:
@@ -205,12 +211,13 @@ class Library:
         self.repo.update(component_id, **values)
         self.refresh([component_id])
 
-    def move(self, ids: list[int], category_id: int, subcategory: str = "") -> None:
-        """Change de catégorie ; déplace le fichier s'il appartient à la bibliothèque."""
+    def move(self, ids: list[int], category_id: int, subcategory: str = "", folder: Path | None = None) -> None:
+        """Change de catégorie ; déplace le fichier, dans `folder` s'il est donné, s'il appartient à la bibliothèque."""
         category = self.category(category_id)
-        folder = self.root / category.folder
-        if subcategory:
-            folder /= files.safe_name(subcategory)
+        if folder is None:
+            folder = self.root / category.folder
+            if subcategory:
+                folder /= files.safe_name(subcategory)
         for item in self.repo.get_many(ids):
             changes = {"category_id": category_id, "subcategory": subcategory}
             target = None

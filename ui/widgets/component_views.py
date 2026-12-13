@@ -202,6 +202,7 @@ def make_table(model: ComponentModel) -> QTableView:
     _common(view, model)
     view.setAlternatingRowColors(True)
     view.setShowGrid(False)
+    view.setWordWrap(False)
     view.verticalHeader().hide()
     view.verticalHeader().setDefaultSectionSize(32)
     view.horizontalHeader().setHighlightSections(False)

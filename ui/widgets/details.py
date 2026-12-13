@@ -6,6 +6,8 @@ from html import escape
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFormLayout, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
+from collection.tree import family_label, sub_label
+from collection.verify import STATE_LABELS
 from models.component import PREVIEW_FAILED, STATUS_MISSING, Component
 from ui.styles import theme
 from ui.widgets.common import button, human_size, label, panel, tool
@@ -102,6 +104,10 @@ class DetailsPanel(QWidget):
                 ("Taille", human_size(item.size)), ("Description", item.description), ("Mots-clés", item.keywords),
                 ("Source", item.source), ("Licence", item.license), ("Importé le", item.imported_at.replace("T", " ")),
                 ("Rangement", "Indexé sur place" if item.linked else "Dans la bibliothèque"), ("Fichier", item.path)]
+        if entry := self.app.collection.store.entry(item.id):
+            rows[6:6] = [("Collection", f"{family_label(entry.family)} / {sub_label(entry.subfamily)}".rstrip(" /")),
+                         ("Cotes nominales", entry.size.replace("_", " ")), ("Matière", entry.material),
+                         ("Contrôle", f"{STATE_LABELS[entry.verification]}. {entry.finding}".strip()), ("Remarque", entry.note)]
         for title, value in rows:
             if value:
                 # Les espaces de largeur nulle autorisent la coupure des longs chemins.

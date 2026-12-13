@@ -195,5 +195,6 @@ class FilesPage(Page):
         answer = QMessageBox.question(self, "Restaurer", f"Remplacer la base actuelle par {selected[0].name} ?\n\n"
                                       "L'état actuel est d'abord sauvegardé. Aucun fichier CAO n'est modifié.")
         if answer == QMessageBox.Yes and self.app.attempt(self.app.library.restore, selected[0]):
+            self.app.collection.store.create_tables()
             self.app.library_changed.emit()
             self.app.scan()

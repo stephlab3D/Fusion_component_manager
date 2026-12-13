@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QMessageBox, QWidget
 
+from collection.collector import Collector
 from config.settings import Settings
 from integrations.fusion360 import launcher
 from models.component import Component
@@ -40,6 +41,7 @@ class App(QObject):
         self.viewer_pool = ConversionPool(1, settings.conversion_timeout)
         self.online = OnlineService(library.paths.catalogs)
         self.downloads = DownloadManager(library, lambda item: self.jobs.post(self.download_changed.emit, item))
+        self.collection = Collector(library, self.pool)
         self.window: QWidget | None = None
         self._preview_job = None
         self._scan_job = None

@@ -73,6 +73,7 @@ class Filters:
     diameter: tuple[float | None, float | None] = (None, None)
     length: tuple[float | None, float | None] = (None, None)
     max_size: float | None = None            # encombrement maximal, mm
+    within: frozenset[int] | None = None     # limite la recherche à ces composants
 
 
 @dataclass
@@ -270,7 +271,7 @@ class SearchIndex:
     # --- filtres ------------------------------------------------------------
     @staticmethod
     def _accept(doc: _Doc, f: Filters, skip: str = "") -> bool:
-        return ((not f.domain or doc.domain == f.domain)
+        return ((f.within is None or doc.id in f.within) and (not f.domain or doc.domain == f.domain)
                 and (skip == "category_id" or f.category_id is None or doc.category_id == f.category_id)
                 and (skip == "subcategory" or not f.subcategory or doc.subcategory == f.subcategory)
                 and (skip == "manufacturer" or not f.manufacturer or doc.manufacturer == f.manufacturer)

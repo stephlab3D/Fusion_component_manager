@@ -49,6 +49,9 @@ class FacetCombo(QComboBox):
 
 
 class BrowserPage(Page):
+    FACETS = {"category_id": "Toutes les catégories", "subcategory": "Toutes les sous-catégories",
+              "manufacturer": "Tous les fabricants", "format": "Tous les formats"}
+
     def __init__(self, app, title: str, domain: str = "", advanced: bool = False):
         super().__init__(app, title)
         self.domain = domain
@@ -84,12 +87,7 @@ class BrowserPage(Page):
         self.body.addWidget(self.field)
         QShortcut(QKeySequence.Find, self, self.focus_search)
 
-        self.category = FacetCombo("Toutes les catégories", self.search)
-        self.subcategory = FacetCombo("Toutes les sous-catégories", self.search)
-        self.manufacturer = FacetCombo("Tous les fabricants", self.search)
-        self.format = FacetCombo("Tous les formats", self.search)
-        self.facets = {"category_id": self.category, "subcategory": self.subcategory,
-                       "manufacturer": self.manufacturer, "format": self.format}
+        self.facets = {key: FacetCombo(everything, self.search) for key, everything in self.FACETS.items()}
         row = QHBoxLayout()
         for combo in self.facets.values():
             row.addWidget(combo)
@@ -173,9 +171,9 @@ class BrowserPage(Page):
 
     # --- recherche ----------------------------------------------------------
     def filters(self) -> Filters:
-        result = Filters(domain=self.domain, category_id=self.category.currentData(),
-                         subcategory=self.subcategory.currentData() or "",
-                         manufacturer=self.manufacturer.currentData() or "", format=self.format.currentData() or "")
+        chosen = {key: combo.currentData() for key, combo in self.facets.items()}
+        result = Filters(domain=self.domain, category_id=chosen.get("category_id"), subcategory=chosen.get("subcategory") or "",
+                         manufacturer=chosen["manufacturer"] or "", format=chosen["format"] or "")
         if self.advanced:
             value = {key: spin.value() or None for key, spin in self.advanced.items() if key != "status"}
             result.diameter = (value["diameter_min"], value["diameter_max"])
@@ -205,8 +203,14 @@ class BrowserPage(Page):
         self.timer.stop()
         self._serial += 1
         serial, text, filters = self._serial, self.field.text(), self.filters()
-        self.app.jobs.run("Recherche", lambda ctx: self.app.library.index.search(text, filters),
-                          lambda result: self._show(serial, result), visible=False)
+        self.app.jobs.run("Recherche", self._query(text, filters), lambda result: self._show(serial, result), visible=False)
+
+    def _query(self, text: str, filters: Filters):
+        """Recherche à exécuter en tâche de fond."""
+        return lambda ctx: self.app.library.index.search(text, filters)
+
+    def _facet_labels(self) -> dict[str, dict]:
+        return {"category_id": {c.id: c.label for c in self.app.library.repo.categories()}}
 
     def _show(self, serial: int, result: SearchResult) -> None:
         if serial != self._serial:
@@ -221,10 +225,10 @@ class BrowserPage(Page):
             header.setSortIndicator(-1, Qt.AscendingOrder)
             header.blockSignals(False)
             self._restore_selection(selected)
-        labels = {c.id: c.label for c in self.app.library.repo.categories()}
+        labels = self._facet_labels()
         for key, combo in self.facets.items():
-            combo.update_facet(result.facets[key], labels if key == "category_id" else None)
-        self.count.setText(f"{human_count(len(result.ids))} composant(s)   ")
+            combo.update_facet(result.facets[key], labels.get(key))
+        self._show_count()
         self.notice.setVisible(result.approximate and bool(result.ids))
         if result.ids:
             self.stack.setCurrentIndex(self._view)
@@ -235,6 +239,9 @@ class BrowserPage(Page):
             self.empty_import.setVisible(empty_library)
             self.stack.setCurrentWidget(self.empty)
         self._selection_changed()
+
+    def _show_count(self) -> None:
+        self.count.setText(f"{human_count(len(self.model.ids))} composant(s)   ")
 
     def _restore_selection(self, ids: set[int]) -> None:
         if not ids:
@@ -258,6 +265,7 @@ class BrowserPage(Page):
         self._view = index
         self.grid_button.setChecked(index == 0)
         self.table_button.setChecked(index == 1)
+        self._show_count()
         if self.model.ids:
             self.stack.setCurrentIndex(index)
 
