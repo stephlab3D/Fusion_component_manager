@@ -6,7 +6,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from collection.tree import FAMILIES, ROOT_NAME, sub_label
+from collection.domain import sub_label
+from collection.domains import domain_of
 from config.paths import LibraryPaths
 from database import backup as db_backup
 from database.connection import Database
@@ -142,8 +143,9 @@ class Library:
             # Fichier rangé à la main dans la bibliothèque : son dossier fait foi.
             parts = path.relative_to(self.root).parts
             known = {c.folder.lower(): c.id for c in self.repo.categories()}
-            if parts[0] == ROOT_NAME and len(parts) > 2 and parts[1] in FAMILIES:
-                category_id = category_id or self.category_by_folder(FAMILIES[parts[1]][1]).id
+            domain = domain_of(parts[1]) if len(parts) > 2 else None
+            if domain and parts[0] == domain.root_name:
+                category_id = category_id or self.category_by_folder(domain.category(parts[1])).id
                 parts = (parts[0], *map(sub_label, parts[2:-1]), parts[-1])
             elif len(parts) > 1 and parts[0].lower() in known:
                 category_id = category_id or known[parts[0].lower()]

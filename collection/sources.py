@@ -1,4 +1,4 @@
-"""Sources de la collection : toutes autorisent le téléchargement (licences vérifiées le 13/12/2026, voir README).
+"""Sources de la collection mécanique, et lecture des dépôts commune aux deux collections : toutes autorisent le téléchargement (licences vérifiées le 13/12/2026, voir README).
 
 Chaque source fournit la liste de ses pièces déjà classées. Aucune connexion, aucune clé, aucun contournement.
 """
@@ -19,21 +19,25 @@ from services.context import JobContext
 
 
 # --- step.parts -------------------------------------------------------------
-def step_parts(ctx: JobContext) -> list[Candidate]:
+def step_parts(ctx: JobContext, categories=step_parts_rules.CATEGORIES, rules: dict | None = None) -> list[Candidate]:
     """API publique documentée, sans clé : pages de 100 fiches."""
     result = []
-    for done, category in enumerate(step_parts_rules.CATEGORIES):
+    for done, category in enumerate(categories):
         page = 1
         while page:
             ctx.check()
-            ctx.progress(done, len(step_parts_rules.CATEGORIES), f"step.parts : {category}, page {page}")
+            ctx.progress(done, len(categories), f"step.parts : {category}, page {page}")
             data = json.loads(read(f"https://api.step.parts/v1/parts?category={category}&pageSize=100&page={page}"))
-            result += filter(None, map(step_parts_rules.candidate, data["items"]))
+            result += filter(None, (step_parts_rules.candidate(item, rules) for item in data["items"]))
             page = page + 1 if data["hasNextPage"] else 0
     return result
 
 
-# --- dépôts GitHub ----------------------------------------------------------
+# --- dépôts GitHub : (dépôt, branche, libellé, licence) ----------------------------------------------------------
+FREECAD = ("FreeCAD/FreeCAD-library", "master", "FreeCAD-library", "CC-BY 3.0, créditer l'auteur (historique du dépôt FreeCAD-library)")
+ADAFRUIT = ("adafruit/Adafruit_CAD_Parts", "main", "Adafruit CAD Parts", "MIT (Adafruit Industries)")
+
+
 def _github(repository: str, branch: str) -> tuple[str, list[dict]]:
     """Version exacte du dépôt et liste de ses fichiers."""
     commit = json.loads(read(f"https://api.github.com/repos/{repository}/commits/{branch}"))["sha"]
@@ -43,7 +47,7 @@ def _github(repository: str, branch: str) -> tuple[str, list[dict]]:
     return commit, [f for f in tree["tree"] if f["type"] == "blob"]
 
 
-def _from_github(repository: str, branch: str, label: str, license: str, rule, ctx: JobContext) -> list[Candidate]:
+def from_github(repository: str, branch: str, label: str, license: str, rule, ctx: JobContext) -> list[Candidate]:
     ctx.check()
     ctx.progress(0, 0, f"{label} : liste des fichiers")
     commit, files = _github(repository, branch)
@@ -267,12 +271,11 @@ def blacksmith(ctx: JobContext) -> list[Candidate]:
 
 
 def _freecad(ctx: JobContext) -> list[Candidate]:
-    return _from_github("FreeCAD/FreeCAD-library", "master", "FreeCAD-library",
-                        "CC-BY 3.0, créditer l'auteur (historique du dépôt FreeCAD-library)", freecad_rule, ctx)
+    return from_github(*FREECAD, freecad_rule, ctx)
 
 
 def _adafruit(ctx: JobContext) -> list[Candidate]:
-    return _from_github("adafruit/Adafruit_CAD_Parts", "main", "Adafruit CAD Parts", "MIT (Adafruit Industries)", adafruit_rule, ctx)
+    return from_github(*ADAFRUIT, adafruit_rule, ctx)
 
 
 SOURCES: dict[str, Callable[[JobContext], list[Candidate]]] = {

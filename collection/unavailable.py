@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import re
 
+from collection.domain import Domain, sub_label
 from collection.store import Entry, Missing
-from collection.tree import FAMILIES, WANTED, sub_label, subfolders
 from collection.verify import MANUAL, UNAVAILABLE
 from models.component import Component
 from online.sources import SITES
@@ -29,37 +29,38 @@ _SKF_FOLDERS["Butées_a_billes"] = _SKF_FOLDERS["Roulements_axiaux"]
 _OPEN = "Ouvre la fiche, connecte-toi avec ton compte, télécharge le STEP, puis ajoute-le avec « Ajouter des fichiers »."
 
 
-def _links(family: str, subfamily: str, reference: str, size: str, text: str, reason: str) -> list[Missing]:
-    """Deux portails de fabricants qui proposent du STEP, après connexion."""
+def _links(domain: Domain, family: str, subfamily: str, reference: str, size: str, text: str, reason: str) -> list[Missing]:
+    """Portails qui proposent du STEP, après connexion."""
     return [Missing(family, subfamily, reference, label, _SITES[label].url(text), size, format="STEP", status=UNAVAILABLE,
-                    note=f"{reason} {_OPEN}") for label in ("TraceParts", "PARTcommunity / 3Dfindit")]
+                    note=f"{reason} {_OPEN}") for label in domain.links]
 
 
-def unavailable(present: list[tuple[Entry, Component]], rejected: dict[tuple[str, str], str]) -> list[Missing]:
+def unavailable(domain: Domain, present: list[tuple[Entry, Component]], rejected: dict[tuple[str, str], str]) -> list[Missing]:
     """`rejected` : motif du rejet des modèles libres d'une (famille, sous-famille)."""
     result: list[Missing] = []
-    texts = [(entry.family, entry.subfamily, f"{item.reference} {entry.size}".strip(), entry.verification != MANUAL)
+    texts = [(entry.family, entry.subfamily, (f"{item.reference} {entry.size}".strip(), item.name.replace("_", " ")), entry.verification != MANUAL)
              for entry, item in present]
 
     def reason(family: str, subfamily: str, default: str) -> str:
         motive = rejected.get((family, subfamily))
         return f"{default} Les modèles libres proposés ont été écartés : {motive}." if motive else default
 
-    for wanted in WANTED:
-        usable = [good for *entry, good in texts if wanted.matches(*entry)]
+    for wanted in domain.wanted:
+        usable = [good for family, sub, names, good in texts if any(wanted.matches(family, sub, name) for name in names)]
         if any(usable):
             continue
         why = "Le seul modèle libre a des cotes différentes de la norme." if usable else reason(
             wanted.family, wanted.subfamily, "Aucun fichier utilisable en libre téléchargement pour cette référence demandée.")
-        if page := _SKF_PAGES.get(wanted.reference) if wanted.family == "01_ROULEMENTS" else None:
-            result.append(Missing(wanted.family, wanted.subfamily, wanted.reference, "SKF", page, wanted.size, "SKF", "STEP",
+        skf = _SKF_PAGES.get(wanted.reference, "") if wanted.family == "01_ROULEMENTS" else ""
+        if page := wanted.page or skf:
+            maker = wanted.maker or "SKF"
+            result.append(Missing(wanted.family, wanted.subfamily, wanted.reference, maker, page, wanted.size, maker, "STEP",
                                   MANUAL, f"Fiche du fabricant. Le modèle CAO se télécharge depuis la page. {_OPEN}"))
         search = re.sub(r"^(Rail|Patin) ", "", wanted.reference)
-        result += _links(wanted.family, wanted.subfamily, wanted.reference, wanted.size, search,
-                         why)
+        result += _links(domain, wanted.family, wanted.subfamily, wanted.reference, wanted.size, search, why)
     filled = {(entry.family, entry.subfamily) for entry, _ in present}
-    for family in FAMILIES:
-        for folder in subfolders(family):
+    for family in domain.families:
+        for folder in domain.subfolders(family):
             if (family, folder) in filled or any(m.family == family and m.subfamily == folder for m in result):
                 continue
             name = sub_label(folder)
@@ -67,6 +68,6 @@ def unavailable(present: list[tuple[Entry, Component]], rejected: dict[tuple[str
                 reference, page = _SKF_FOLDERS[folder]
                 result.append(Missing(family, folder, reference, "SKF", page, "", "SKF", "STEP", MANUAL,
                                       f"Exemple de fiche pour {name.lower()}. {_OPEN}"))
-            result += _links(family, folder, f"{name} (toute la sous-famille)", "", name,
+            result += _links(domain, family, folder, f"{name} (toute la sous-famille)", "", name,
                              reason(family, folder, "Aucun modèle STEP utilisable en libre téléchargement dans les sources retenues."))
     return result

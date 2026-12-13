@@ -28,14 +28,16 @@ class Candidate:
     git_sha: str = ""                        # empreinte Git quand la source est un dépôt
     material: str = ""
     note: str = ""
-    expected: list[tuple[str, float]] = field(default_factory=list)   # voir verify.py
+    expected: list[tuple] = field(default_factory=list)   # voir verify.py
     keywords: str = ""
+    member: str = ""                         # fichier à extraire quand la source publie une archive ZIP
+    recipe: dict = field(default_factory=dict)   # pièce construite sur place : forme et cotes (shapes.py), aucun téléchargement
     rejected: str = ""                       # motif : le modèle porte cette référence mais n'est pas utilisable
 
     @property
     def filename(self) -> str:
         parts = (self.prefix, self.reference, self.dimensions, self.manufacturer or GENERIC)
-        return "_".join(p for p in map(slug, parts) if p) + f".{self.format.lower()}"
+        return "_".join(p for p in map(slug, parts) if p) + "_GENERE" * bool(self.recipe) + f".{self.format.lower()}"
 
 
 def slug(text: str) -> str:

@@ -9,17 +9,23 @@ import hashlib
 import json
 import logging
 import os
+import shutil
+import threading
 import time
+import zipfile
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from urllib.parse import quote
 
 from collection.candidate import Candidate
-from collection.sources import SOURCES
+from collection.catalogs import LOCAL_RULES, SOURCES
+from collection.domain import Domain, sub_label
+from collection.kicad_rules import LICENSE as KICAD_LICENSE
+from collection.kicad_rules import PAGE as KICAD_PAGE
 from collection.store import CollectionStore, Entry, Missing
-from collection.tree import FAMILIES, ROOT_NAME, sub_label, subfolders
 from collection.unavailable import unavailable
 from collection.verify import MANUAL, UNCHECKED, VERIFIED, check
 from database.repository import now
@@ -34,13 +40,6 @@ from services.previews import build_previews
 
 log = logging.getLogger(__name__)
 
-STEPS = (("Roulements", ("01_ROULEMENTS",)), ("Guidages linéaires", ("02_GUIDAGES_LINEAIRES",)),
-         ("Vis et fixations", ("03_VIS_ET_FIXATIONS",)),
-         ("Transmissions", ("05_ENGRENAGES", "06_POULIES_ET_COURROIES", "07_VIS_A_BILLES_ET_TRANSMISSION")),
-         ("Moteurs et réducteurs", ("08_MOTEURS", "09_REDUCTEURS")),
-         ("Autres familles", ("04_ARBRES_ET_AXES", "10_PROFILES_ET_STRUCTURES", "11_RESSORTS", "12_JOINTS_ET_ETANCHEITE",
-                              "13_CHARNIERES_ET_FERMETURES", "14_PNEUMATIQUE", "15_HYDRAULIQUE", "16_ROBOTIQUE",
-                              "17_OUTILLAGE_ET_MACHINE", "18_COMPOSANTS_DIVERS")))
 _WORKERS, _BATCH, _ATTEMPTS = 4, 100, 3
 _CATALOG_HOURS = 24
 
@@ -53,11 +52,13 @@ class StepReport:
     known: int = 0                           # déjà traitées lors d'une collecte précédente
     downloaded: int = 0
     referenced: int = 0                      # fichier identique déjà dans la bibliothèque : fiche reprise, pas de copie
+    local: int = 0                           # modèles indexés sur place, inscrits sans copie
     states: Counter = field(default_factory=Counter)
     errors: list[tuple[str, str]] = field(default_factory=list)
 
     def __str__(self) -> str:
-        return (f"{self.label} : {self.found} trouvés, {self.rejected} écartés, {self.downloaded} téléchargés, {self.referenced} déjà présents, "
+        return (f"{self.label} : {self.found} trouvés, {self.rejected} écartés, {self.downloaded} téléchargés, "
+                f"{self.referenced + self.local} déjà présents, "
                 f"{self.states[VERIFIED]} vérifiés, {self.states[UNCHECKED]} sans cote à comparer, "
                 f"{self.states[MANUAL]} à vérifier à la main, {len(self.errors)} échecs")
 
@@ -76,21 +77,23 @@ def unique_names(candidates: list[Candidate]) -> dict[tuple[str, str], str]:
 
 
 class Collector:
-    def __init__(self, library: Library, pool: ConversionPool, sources: dict[str, Callable] | None = None):
-        self.library, self.pool = library, pool
-        self.sources = sources or SOURCES
-        self.store = CollectionStore(library.db)
-        self.root = library.root / ROOT_NAME
+    def __init__(self, library: Library, pool: ConversionPool, domain: Domain, sources: dict[str, Callable] | None = None):
+        self.library, self.pool, self.domain = library, pool, domain
+        self.sources = SOURCES[domain.key] if sources is None else sources
+        self.store = CollectionStore(library.db, domain.families)
+        self.root = library.root / domain.root_name
+        # La première collection garde les noms qu'elle avait quand elle était seule.
+        self._suffix = "" if domain.key == "mecanique" else f"_{domain.key}"
 
     def create_folders(self) -> None:
-        for family in FAMILIES:
-            for folder in subfolders(family):
+        for family in self.domain.families:
+            for folder in self.domain.subfolders(family):
                 (self.root / family / folder).mkdir(parents=True, exist_ok=True)
 
     # --- catalogue ----------------------------------------------------------
     def catalog(self, ctx: JobContext, refresh: bool = False) -> tuple[list[Candidate], list[tuple[str, str]]]:
         """Pièces proposées par les sources, gardées un jour pour ne pas les réinterroger sans raison."""
-        cache = self.library.paths.downloads / "collection.json"
+        cache = self.library.paths.downloads / f"collection{self._suffix}.json"
         if not refresh and cache.exists() and time.time() - cache.stat().st_mtime < _CATALOG_HOURS * 3600:
             try:
                 return [Candidate(**c) for c in json.loads(cache.read_text("utf-8"))], []
@@ -108,7 +111,7 @@ class Collector:
         return candidates, errors
 
     # --- collecte -----------------------------------------------------------
-    def run(self, ctx: JobContext | None = None, steps=STEPS, refresh: bool = False,
+    def run(self, ctx: JobContext | None = None, steps=None, refresh: bool = False,
             on_step: Callable[[StepReport], None] = lambda r: None, on_batch=lambda ids: None) -> list[StepReport]:
         ctx = ctx or JobContext()
         self.create_folders()
@@ -116,14 +119,16 @@ class Collector:
         try:
             candidates, errors = self.catalog(ctx, refresh)
             names = unique_names([c for c in candidates if not c.rejected])
-            self.library.repo.set_meta("collection_rejected", json.dumps(sorted(Counter(
+            self.library.repo.set_meta(f"collection_rejected{self._suffix}", json.dumps(sorted(Counter(
                 (c.family, c.subfamily, c.source, c.rejected) for c in candidates if c.rejected).items()), ensure_ascii=False))
-            for label, families in steps:
+            local = self.classify_local(ctx, on_batch)
+            for label, families in steps or self.domain.steps:
                 report = StepReport(label, errors=list(errors))
                 reports.append(report)
                 errors = []
                 proposed = [c for c in candidates if c.family in families]
                 report.found, report.rejected = len(proposed), sum(bool(c.rejected) for c in proposed)
+                report.local = sum(local[f] for f in families)
                 self._collect([c for c in proposed if not c.rejected], names, report, ctx, on_batch)
                 self.adopt()
                 for family in families:
@@ -172,7 +177,7 @@ class Collector:
             return item.sha256, None, existing.id
         folder = self.root / item.family / item.subfamily
         target = folder / name
-        if target.exists() and (digest := self._expected_content(item, target)):
+        if target.exists() and not item.recipe and (digest := self._expected_content(item, target)):
             return digest, target, 0         # arrivé juste avant une interruption
         partial = self.library.paths.downloads / f"{hashlib.sha1(f'{item.source}/{item.key}'.encode()).hexdigest()}.part"
         try:
@@ -185,7 +190,29 @@ class Collector:
         finally:
             partial.unlink(missing_ok=True)
 
+    def _build(self, item: Candidate, partial: Path, ctx: JobContext) -> str:
+        """Construit une pièce aux cotes normalisées, dans un processus de conversion."""
+        done, result = threading.Event(), {}
+
+        def finished(_, answer: dict) -> None:
+            result.update(answer)
+            done.set()
+        task = self.pool.submit(partial, build=item.recipe, callback=finished)
+        while not done.wait(0.2):
+            if ctx.cancel_event.is_set():
+                task.cancel()
+                done.wait(10)
+                raise Cancelled
+        if result.get("cancelled"):
+            raise Cancelled
+        if not result["ok"]:
+            raise ValueError(f"Construction impossible : {result['error']}")
+        check_content(partial, item.format)
+        return files.sha256(partial)
+
     def _download(self, item: Candidate, partial: Path, ctx: JobContext) -> str:
+        if item.recipe:
+            return self._build(item, partial, ctx)
         for attempt in range(1, _ATTEMPTS + 1):
             try:
                 with open_url(item.url, {"Accept-Encoding": "identity"}) as response, partial.open("wb") as output:
@@ -201,10 +228,25 @@ class Collector:
         size = partial.stat().st_size
         if item.size and size != item.size:
             raise OnlineError(f"Taille reçue {size}, annoncée {item.size}")
+        if item.member:
+            self._extract(partial, item.member)
         check_content(partial, item.format)
         if (item.sha256 or item.git_sha) and not self._expected_content(item, partial):
             raise OnlineError("Empreinte différente de celle annoncée par la source")
         return files.sha256(partial)
+
+    @staticmethod
+    def _extract(partial: Path, member: str) -> None:
+        """Remplace l'archive téléchargée par le seul fichier voulu."""
+        inner = partial.with_suffix(".member")
+        try:
+            with zipfile.ZipFile(partial) as archive, archive.open(member) as source, inner.open("wb") as output:
+                shutil.copyfileobj(source, output)
+            os.replace(inner, partial)
+        except (zipfile.BadZipFile, KeyError) as exc:
+            raise OnlineError(f"L'archive ne contient pas « {member} »") from exc
+        finally:
+            inner.unlink(missing_ok=True)
 
     @staticmethod
     def _expected_content(item: Candidate, path: Path) -> str:
@@ -254,23 +296,58 @@ class Collector:
         draft.subcategory, draft.diameter, draft.length = sub_label(item.subfamily), None, None
         return self.library.repo.add_many([draft])[0]
 
+    # --- modèles déjà indexés dans les dossiers de l'utilisateur ------------
+    def classify_local(self, ctx: JobContext, on_batch=lambda ids: None) -> Counter:
+        """Inscrit les modèles indexés sur place. Aucun fichier n'est copié, déplacé ni renommé."""
+        rule, counts = LOCAL_RULES.get(self.domain.key), Counter()
+        if not rule:
+            return counts
+        ctx.progress(0, 0, "Classement des modèles déjà présents")
+        known, entries, changes = self.store.classified(), [], []
+        for item in self.library.repo.select("c.linked = 1"):
+            found = rule(item.path) if item.id not in known else None
+            if not found:
+                continue
+            family, subfamily, maker, size, expected, official = found
+            entries.append(Entry(item.id, family, subfamily, "", size, json.dumps(expected), "Indexé sur place, non copié."))
+            counts[family] += 1
+            values = {}
+            if official:                     # fichiers identiques à ceux de la bibliothèque officielle
+                folder, name = Path(item.path).parts[-2:]
+                values = {"source": "KiCad", "url": KICAD_PAGE + quote(f"{folder.removesuffix('.3dshapes')}.3dshapes/{name}"),
+                          "license": KICAD_LICENSE}
+                values = {k: v for k, v in values.items() if not getattr(item, k)}
+                if item.manufacturer in ("", "KiCad") and item.manufacturer != maker:
+                    values["manufacturer"] = maker   # KiCad a dessiné le modèle, il ne fabrique pas la pièce
+            elif not item.source:
+                values["source"] = "Bibliothèque personnelle"
+            if values:
+                changes.append((item.id, values))
+        ctx.check()
+        self.library.repo.update_many(changes)
+        self.store.add(entries)
+        changed = [i for i, _ in changes]
+        self.library.refresh(changed)
+        on_batch(changed)
+        return counts
+
     # --- ajouts manuels -----------------------------------------------------
     def adopt(self) -> int:
         """Inscrit les fichiers rangés à la main dans l'arborescence et déjà connus de la bibliothèque."""
         prefix = str(self.root) + os.sep
-        known, entries = self.store.entries(), []
+        known, entries = self.store.classified(), []
         for item in self.library.repo.select("lower(substr(c.path, 1, ?)) = lower(?)", (len(prefix), prefix)):
             if item.id in known:
                 continue
             family, *rest = Path(item.path).relative_to(self.root).parts[:-1] or ("",)
-            if family in FAMILIES:
+            if family in self.domain.families:
                 entries.append(Entry(item.id, family, rest[0] if rest else "", note="Ajouté à la main."))
         self.store.add(entries)
         return len(entries)
 
     def add_files(self, sources: list[Path], family: str, subfamily: str, ctx: JobContext | None = None):
         """Copie des fichiers de l'utilisateur dans un dossier de la collection. Les originaux ne bougent pas."""
-        category = self.library.category_by_folder(FAMILIES[family][1])
+        category = self.library.category_by_folder(self.domain.category(family))
         report = self.library.import_files(sources, ctx, category.id, folder=self.root / family / subfamily,
                                            subcategory=sub_label(subfamily))
         self.adopt()
@@ -278,7 +355,7 @@ class Collector:
 
     def reclassify(self, ids: list[int], family: str, subfamily: str) -> None:
         """Change de famille ; le fichier suit s'il appartient à la bibliothèque."""
-        self.library.move(ids, self.library.category_by_folder(FAMILIES[family][1]).id, sub_label(subfamily),
+        self.library.move(ids, self.library.category_by_folder(self.domain.category(family)).id, sub_label(subfamily),
                           self.root / family / subfamily)
         self.store.classify(ids, family, subfamily)
 
@@ -317,11 +394,11 @@ class Collector:
 
     def rejected(self) -> list[tuple[str, str, str, str, int]]:
         """Modèles écartés à la dernière collecte : (famille, sous-famille, source, motif, nombre)."""
-        return [(*key, count) for key, count in json.loads(self.library.repo.meta("collection_rejected") or "[]")]
+        return [(*key, count) for key, count in json.loads(self.library.repo.meta(f"collection_rejected{self._suffix}") or "[]")]
 
     def update_missing(self) -> list[Missing]:
-        items = unavailable(self.present(), {(family, folder): motive for family, folder, _, motive, _ in self.rejected()})
+        items = unavailable(self.domain, self.present(), {(family, folder): motive for family, folder, _, motive, _ in self.rejected()})
         self.store.clear_missing()
         self.store.add_missing(items)
-        self.library.repo.set_meta("collection_checked_at", now())
+        self.library.repo.set_meta(f"collection_checked_at{self._suffix}", now())
         return items

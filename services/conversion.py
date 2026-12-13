@@ -29,6 +29,11 @@ def _worker_main(conn) -> None:
         except (EOFError, OSError):
             return
         try:
+            if task.get("build"):              # pièce à construire dans `path`, sans la lire
+                from collection.shapes import build
+                build(task["build"], Path(task["path"]))
+                conn.send({"ok": True})
+                continue
             mesh = load_any(Path(task["path"]), task["quality"])
             result = {"ok": True, "size": mesh.size, "triangles": len(mesh.triangles), **mesh.info}
             if task["mesh"]:
@@ -50,6 +55,7 @@ class Task:
     mesh: str = field(compare=False, default="")
     png: str = field(compare=False, default="")
     quality: float = field(compare=False, default=0.0015)
+    build: dict | None = field(compare=False, default=None)
     callback: Callable[["Task", dict], None] = field(compare=False, default=lambda task, result: None)
     cancelled: threading.Event = field(compare=False, default_factory=threading.Event)
 
@@ -67,9 +73,9 @@ class ConversionPool:
         for thread in self._threads:
             thread.start()
 
-    def submit(self, path, *, mesh="", png="", quality=0.0015, priority=5, callback) -> Task:
+    def submit(self, path, *, mesh="", png="", quality=0.0015, priority=5, build=None, callback) -> Task:
         """`callback(task, result)` est appelé depuis un thread du pool."""
-        task = Task(priority, time.monotonic(), str(path), str(mesh), str(png), quality, callback)
+        task = Task(priority, time.monotonic(), str(path), str(mesh), str(png), quality, build, callback)
         self._queue.put(task)
         return task
 
@@ -108,7 +114,7 @@ class ConversionPool:
     def _execute(self, task: Task, conn) -> tuple[dict, bool]:
         """Retourne (résultat, processus encore utilisable)."""
         try:
-            conn.send({"path": task.path, "mesh": task.mesh, "png": task.png, "quality": task.quality})
+            conn.send({"path": task.path, "mesh": task.mesh, "png": task.png, "quality": task.quality, "build": task.build})
             deadline = time.monotonic() + self.timeout
             while not conn.poll(0.05):
                 if task.cancelled.is_set() or self._stop.is_set():

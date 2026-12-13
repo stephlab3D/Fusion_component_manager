@@ -27,9 +27,14 @@ Le classement automatique se base sur le nom du fichier et de ses dossiers. C'es
 Exemples : `6204-2RS`, `M4x20`, `JST-XH`, `condensateur 100 µF 400 V`, `diamètre 10`, `longueur 25`.
 Les mots français et anglais courants sont équivalents (roulement / bearing). Sans correspondance exacte, les références les plus proches sont proposées et signalées comme telles.
 
-## Collection mécanique
+## Collections mécanique et électronique
 
-La page **Collection mécanique** montre les pièces rangées dans `FUSION_COMPONENT_LIBRARY/FUSION360_BIBLIOTHEQUE_MECANIQUE` (18 familles). Ce sont des composants comme les autres : même recherche, mêmes fiches, même visualiseur, même ouverture dans Fusion.
+Deux pages sur le même principe, une par dossier de `FUSION_COMPONENT_LIBRARY` :
+
+- **Collection mécanique** : `FUSION360_BIBLIOTHEQUE_MECANIQUE`, 18 familles.
+- **Collection électronique** : `FUSION360_BIBLIOTHEQUE_ELECTRONIQUE`, 18 familles. Elle classe aussi les modèles électroniques indexés dans tes propres dossiers, sans les copier, les déplacer ni les renommer.
+
+Ce sont des composants comme les autres : même recherche, mêmes fiches, même visualiseur, même ouverture dans Fusion.
 
 - **Filtres** : famille, sous-famille, fabricant, format, état du contrôle.
 - **Compléter la collection** : interroge les sources libres et télécharge les pièces absentes. Interruptible, reprend où elle s'était arrêtée. Une pièce que tu as supprimée ne revient pas.
@@ -45,9 +50,11 @@ La page **Collection mécanique** montre les pièces rangées dans `FUSION_COMPO
 | Vérification manuelle nécessaire | cotes différentes, ou fichier illisible |
 | Indisponible | aucun modèle libre utilisable, liens fournis |
 
-Noms : `FAMILLE_REFERENCE_DIMENSIONS_FABRICANT.ext`. `GENERIC` : fabricant non donné par la source. `_V2` : autre modèle de la même référence.
+Noms : `FAMILLE_REFERENCE_DIMENSIONS_FABRICANT.ext`. `GENERIC` : fabricant non donné par la source. `_V2` : autre modèle de la même référence. `_GENERE` : pièce construite par l'application, voir plus bas.
 
-Documents, à la racine de la collection (les versions précédentes vont dans `Anciens_rapports`) : `RAPPORT_COLLECTION_MECANIQUE.html`, `CATALOGUE_COMPOSANTS.html`, `RAPPORT_VERIFICATION.html`, `INDEX_COLLECTION.csv`, `REFERENCES_INDISPONIBLES.csv`.
+Documents, à la racine de chaque collection (les versions précédentes vont dans `Anciens_rapports`) : `RAPPORT_COLLECTION_MECANIQUE.html` (ou `_ELECTRONIQUE`), `CATALOGUE_COMPOSANTS.html`, `RAPPORT_VERIFICATION.html`, `INDEX_COLLECTION.csv`, `REFERENCES_INDISPONIBLES.csv`.
+
+Sources de la collection mécanique :
 
 | Source | Contenu | Licence |
 |---|---|---|
@@ -58,7 +65,28 @@ Documents, à la racine de la collection (les versions précédentes vont dans `
 
 Une partie du catalogue step.parts est générée en série et ne correspond pas aux références annoncées (poulies sans dents, engrenages lisses, rails aux mauvaises cotes). Ces séries, mesurées et regardées le 13/12/2026, sont écartées ; la liste et les motifs sont dans `collection/step_parts_rules.py` et dans le bilan.
 
-En ligne de commande : `.venv\Scripts\python -m collection [bibliothèque] [--etape 1..6] [--actualiser]`, application fermée.
+Sources de la collection électronique (dépôts GitHub publics des auteurs et site du fabricant) :
+
+| Source | Contenu | Licence |
+|---|---|---|
+| Bibliothèque KiCad, déjà sur ton disque | boîtiers, connecteurs, passifs | CC-BY-SA 4.0 avec exception pour les circuits conçus |
+| Adafruit CAD Parts | cartes, capteurs, écrans, modules, en STEP et F3D d'origine | MIT |
+| SparkFun KiCad, SparkFun 3D Models | connecteurs, boutons, relais, modules | CC-BY 4.0, CC-BY-SA 4.0 |
+| Espressif | modules ESP32 | CC-BY-SA 4.0 avec exception |
+| Seeed Studio | 3 pièces | CC-BY-SA 4.0 |
+| FreeCAD-library | connecteurs, boutons de panneau, afficheurs, divers | CC-BY 3.0 |
+| Raspberry Pi | Pi 5, Pico, Pico W, Pico 2, Compute Module 5 | MIT, ou non jointe au fichier |
+| step.parts | dissipateurs, caloducs, supports de circuits | MIT |
+
+### Pièces générées
+
+Les pièces mécaniques sans modèle libre, mais aux cotes normalisées, sont construites par l'application : engrenages, poulies, courroies, ressorts, joints, roulements, rails et patins, paliers et écrous de vis à billes, visserie. **Ce ne sont pas des modèles de fabricant** : nom terminé par `_GENERE`, fabricant vide, source « Généré par Fusion Component Manager », même mention dans l'en-tête du STEP. Elles sont relues et mesurées comme les autres.
+
+La note de chaque pièce donne la norme ou le catalogue suivi et ce qui est simplifié : filetages lisses, profil des dents de poulie approché, intérieur des roulements et des patins déduit de l'encombrement, largeurs et alésages usuels quand la norme ne les fixe pas. « Vérifié » signifie donc que le modèle a bien les cotes du tableau suivi, pas qu'il remplace le plan du fabricant.
+
+Cotes et formes : `collection/generated.py` et `collection/shapes.py`.
+
+En ligne de commande : `.venv\Scripts\python -m collection [bibliothèque] [--domaine mecanique|electronique] [--etape 1..7] [--actualiser]`, application fermée.
 
 ## Visualiseur 3D
 
@@ -130,7 +158,7 @@ Les sauvegardes contiennent la base, pas les fichiers CAO.
 
 ## Architecture
 
-`models` (données) ← `database` (SQLite) ← `services` (bibliothèque, recherche, conversions) ← `ui` (PySide6). `viewers` lit et affiche les modèles, `integrations/fusion360` parle à Fusion, `online` gère les catalogues et les téléchargements, `collection` la collection mécanique (sources, règles de classement, contrôle des cotes, rapports). Ses tables s'ajoutent à la base sans changer le schéma de la version 1.0.0.
+`models` (données) ← `database` (SQLite) ← `services` (bibliothèque, recherche, conversions) ← `ui` (PySide6). `viewers` lit et affiche les modèles, `integrations/fusion360` parle à Fusion, `online` gère les catalogues et les téléchargements, `collection` les deux collections (sources, règles de classement, contrôle des cotes, rapports). Ses tables s'ajoutent à la base sans changer le schéma de la version 1.0.0.
 
 Choix techniques :
 

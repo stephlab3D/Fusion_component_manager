@@ -87,8 +87,10 @@ _MISSING = tuple(Missing.__dataclass_fields__)
 
 
 class CollectionStore:
-    def __init__(self, db: Database):
+    """`families` : familles de la collection consultée. Les origines, elles, sont communes à toutes."""
+    def __init__(self, db: Database, families: Iterable[str]):
         self.db = db
+        self._within = f"family IN ({', '.join(f"'{f}'" for f in families)})"
         self.create_tables()
 
     def create_tables(self) -> None:
@@ -106,12 +108,17 @@ class CollectionStore:
                             [[getattr(e, c) for c in _ENTRY] for e in entries])
             con.executemany("INSERT OR REPLACE INTO collection_origin VALUES (?, ?, ?)", list(origins))
 
-    def entries(self, where: str = "1", params=()) -> dict[int, Entry]:
-        return {r["component_id"]: Entry(**dict(r))
-                for r in self.db.query(f"SELECT * FROM collection WHERE {where}", params)}
+    def entries(self) -> dict[int, Entry]:
+        return {r["component_id"]: Entry(**dict(r)) for r in self.db.query(f"SELECT * FROM collection WHERE {self._within}")}
 
     def entry(self, component_id: int) -> Entry | None:
-        return self.entries("component_id = ?", (component_id,)).get(component_id)
+        """Fiche d'un composant, quelle que soit sa collection."""
+        rows = self.db.query("SELECT * FROM collection WHERE component_id = ?", (component_id,))
+        return Entry(**dict(rows[0])) if rows else None
+
+    def classified(self) -> set[int]:
+        """Composants déjà inscrits dans une collection, celle-ci ou une autre."""
+        return {r[0] for r in self.db.query("SELECT component_id FROM collection")}
 
     def origins(self) -> set[tuple[str, str]]:
         """Pièces déjà traitées. Une pièce que l'utilisateur a retirée y reste : elle ne revient pas toute seule."""
@@ -127,15 +134,14 @@ class CollectionStore:
             con.executemany("UPDATE collection SET family = ?, subfamily = ? WHERE component_id = ?",
                             [(family, subfamily, i) for i in ids])
 
-    def to_check(self, family: str = "") -> list[int]:
-        where, params = ("AND family = ?", (family,)) if family else ("", ())
+    def to_check(self, family: str) -> list[int]:
         return [r[0] for r in self.db.query(
-            f"SELECT component_id FROM collection WHERE checked_at = '' {where} ORDER BY component_id", params)]
+            "SELECT component_id FROM collection WHERE checked_at = '' AND family = ? ORDER BY component_id", (family,))]
 
     # --- références indisponibles -------------------------------------------
     def missing(self) -> list[Missing]:
         return [Missing(**dict(r)) for r in self.db.query(
-            "SELECT * FROM collection_missing ORDER BY family, subfamily, reference, source")]
+            f"SELECT * FROM collection_missing WHERE {self._within} ORDER BY family, subfamily, reference, source")]
 
     def add_missing(self, items: Iterable[Missing]) -> None:
         with self.db.transaction() as con:
@@ -146,7 +152,7 @@ class CollectionStore:
 
     def clear_missing(self) -> None:
         with self.db.transaction() as con:
-            con.execute("DELETE FROM collection_missing")
+            con.execute(f"DELETE FROM collection_missing WHERE {self._within}")
 
     # --- bilan --------------------------------------------------------------
     def summary(self) -> list[dict]:
@@ -155,5 +161,5 @@ class CollectionStore:
             "SELECT m.family, m.subfamily, COUNT(*) total, SUM(c.format = 'STEP') step, SUM(c.format = 'F3D') f3d, "
             "SUM(c.format = 'STL') stl, SUM(m.verification = 'verifie') verifie, "
             "SUM(m.verification = 'non_controle') non_controle, SUM(m.verification = 'manuel') manuel, SUM(c.size) size "
-            "FROM collection m JOIN components c ON c.id = m.component_id GROUP BY m.family, m.subfamily "
+            f"FROM collection m JOIN components c ON c.id = m.component_id WHERE m.{self._within} GROUP BY m.family, m.subfamily "
             "ORDER BY m.family, m.subfamily")]

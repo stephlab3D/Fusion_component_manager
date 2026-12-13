@@ -11,15 +11,15 @@ from pathlib import Path
 from urllib.parse import quote
 
 from collection.collector import Collector
+from collection.domain import Domain, sub_label
+from collection.domains import family_label
 from collection.store import Entry, Missing
-from collection.tree import EXTRA_FOLDERS, FAMILIES, ROOT_NAME, family_label, sub_label
 from collection.verify import MANUAL, STATE_LABELS, UNCHECKED, VERIFIED
 from models.component import Component
 from services import files
 
 INDEX, UNAVAILABLE = "INDEX_COLLECTION.csv", "REFERENCES_INDISPONIBLES.csv"
 CATALOG, VERIFICATION = "CATALOGUE_COMPOSANTS.html", "RAPPORT_VERIFICATION.html"
-REPORT = "RAPPORT_COLLECTION_MECANIQUE.html"
 ARCHIVE = "Anciens_rapports"
 
 _HEADER = ("Référence", "Nom", "Famille", "Sous-famille", "Fabricant", "Dimensions nominales", "Encombrement mesuré", "Matière",
@@ -157,19 +157,19 @@ def _verification(parts: list[tuple[Entry, Component]]) -> str:
     return _page("Rapport de vérification", body)
 
 
-def _report(parts: list[tuple[Entry, Component]], missing: list[Missing], rejected: list, root: Path, database: Path) -> str:
+def _report(domain: Domain, parts: list[tuple[Entry, Component]], missing: list[Missing], rejected: list, root: Path, database: Path) -> str:
     states, formats = Counter(e.verification for e, _ in parts), Counter(c.format for _, c in parts)
-    copied = sum(not c.linked and c.file.is_relative_to(root) for _, c in parts)
-    manual_parts = sum(not c.url for _, c in parts)
+    copied = sum(not c.linked and bool(c.url) and c.file.is_relative_to(root) for _, c in parts)
+    local = sum(c.linked for _, c in parts)
     references = {(m.family, m.subfamily, m.reference) for m in missing}
     dropped = sum(r[-1] for r in rejected)
-    tiles = [("Modèles trouvés", len(parts) - manual_parts + dropped), ("Écartés car inexacts", dropped),
-             ("Fichiers téléchargés", copied - manual_parts), ("STEP", formats["STEP"]), ("F3D", formats["F3D"]),
+    tiles = [("Modèles trouvés", sum(bool(c.url) for _, c in parts) + dropped), ("Écartés car inexacts", dropped),
+             ("Fichiers téléchargés", copied), *([("Déjà dans tes dossiers", local)] if local else []), ("STEP", formats["STEP"]), ("F3D", formats["F3D"]),
              ("STL seuls", formats["STL"]), ("Vérifiés", states[VERIFIED]), ("Non contrôlés", states[UNCHECKED]),
              ("À vérifier à la main", states[MANUAL]), ("Références indisponibles", len(references))]
 
     rows, totals = [], Counter()
-    for family in FAMILIES:
+    for family in domain.families:
         own = [(e, c) for e, c in parts if e.family == family]
         line = [len(own), sum(c.format == "STEP" for _, c in own), sum(c.format == "F3D" for _, c in own),
                 *(sum(e.verification == s for e, _ in own) for s in (VERIFIED, UNCHECKED, MANUAL)),
@@ -180,7 +180,7 @@ def _report(parts: list[tuple[Entry, Component]], missing: list[Missing], reject
 
     sources: dict[str, list] = defaultdict(lambda: [0, 0, set()])
     for _, c in parts:
-        entry = sources[c.source if c.url else "Ajouts manuels"]
+        entry = sources[c.source if c.url or c.linked else "Ajouts manuels"]
         entry[0] += 1
         entry[2].add(c.license or "non précisée par la source")
     for _, _, source, _, count in rejected:
@@ -188,7 +188,7 @@ def _report(parts: list[tuple[Entry, Component]], missing: list[Missing], reject
     links: dict[tuple, list[Missing]] = defaultdict(list)
     for m in missing:
         links[m.family, m.subfamily, m.reference].append(m)
-    extra = ", ".join(f"{family}/{name}" for family, names in EXTRA_FOLDERS.items() for name in names)
+    extra = ", ".join(f"{family}/{name}" for family, names in domain.extra_folders.items() for name in names)
 
     body = (
         '<div class="tiles">' + "".join(f'<div class="tile"><b>{_number(v)}</b>{t}</div>' for t, v in tiles) + "</div>"
@@ -211,12 +211,11 @@ def _report(parts: list[tuple[Entry, Component]], missing: list[Missing], reject
                  [[family_label(f), reference, found[0].size, found[-1].note.split(" Ouvre la fiche")[0],
                    "<span>" + " · ".join(_link(m.url, m.source) for m in found) + "</span>"]
                   for (f, _, reference), found in links.items()])
-        + "<h2>À savoir</h2><ul>"
-          "<li>GENERIC dans un nom : la source ne donne pas de fabricant.</li>"
-          "<li>Les filetages des vis, écrous et tiges sont simplifiés par les sources.</li>"
-          "<li>Un STEP ne contient que la géométrie. Seuls les F3D fournis par leur auteur gardent un historique.</li>"
-          f"<li>Dossiers ajoutés à l'arborescence demandée : {escape(extra)}.</li></ul>")
-    return _page("Rapport de la collection mécanique", body)
+        + "<h2>À savoir</h2><ul>" + "".join(f"<li>{escape(note)}</li>" for note in (
+            "GENERIC dans un nom : la source ne donne pas de fabricant.", *domain.notes,
+            "Un STEP ne contient que la géométrie. Seuls les F3D fournis par leur auteur gardent un historique.",
+            *([f"Dossiers ajoutés à l'arborescence demandée : {extra}."] if extra else []))) + "</ul>")
+    return _page(domain.title, body)
 
 
 def write(collector: Collector) -> list[Path]:
@@ -231,7 +230,7 @@ def write(collector: Collector) -> list[Path]:
                             STATE_LABELS[m.status], m.note) for m in missing)),
         CATALOG: _catalog(parts, root, library.paths.thumbnails),
         VERIFICATION: _verification(parts),
-        REPORT: _report(parts, missing, collector.rejected(), root, library.paths.database)}
+        collector.domain.report: _report(collector.domain, parts, missing, collector.rejected(), root, library.paths.database)}
     stamp, written = f"{datetime.now():%Y-%m-%d_%H%M%S}", []
     for name, text in documents.items():
         target, draft = root / name, root / f"{name}.partiel"
@@ -245,5 +244,5 @@ def write(collector: Collector) -> list[Path]:
         finally:
             draft.unlink(missing_ok=True)
         written.append(target)
-    library.repo.log("collection", f"Rapports écrits dans {ROOT_NAME}")
+    library.repo.log("collection", f"Rapports écrits dans {collector.domain.root_name}")
     return written

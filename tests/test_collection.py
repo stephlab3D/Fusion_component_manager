@@ -11,7 +11,7 @@ from collection import reports
 from collection.candidate import Candidate
 from collection.collector import Collector, unique_names
 from collection.step_parts_rules import candidate
-from collection.tree import FAMILIES, ROOT_NAME, WANTED, subfolders
+from collection.tree import FAMILIES, MECHANICAL
 from collection.verify import MANUAL, UNCHECKED, VERIFIED, check
 from online.http import OnlineError
 from services.context import JobContext
@@ -46,7 +46,7 @@ def web(monkeypatch):
 
 
 def collector(library, pool, *parts) -> Collector:
-    return Collector(library, pool, {"Essai": lambda ctx: list(parts)})
+    return Collector(library, pool, MECHANICAL, {"Essai": lambda ctx: list(parts)})
 
 
 def test_rules_name_and_sizes():
@@ -61,9 +61,9 @@ def test_rules_name_and_sizes():
 
 def test_tree_is_the_requested_one():
     assert len(FAMILIES) == 18 and FAMILIES["01_ROULEMENTS"][2][0] == "Roulements_radiaux"
-    for wanted in WANTED:
-        assert not wanted.subfamily or wanted.subfamily in subfolders(wanted.family)
-    gt2 = next(w for w in WANTED if w.reference == "GT2 20 dents")
+    for wanted in MECHANICAL.wanted:
+        assert not wanted.subfamily or wanted.subfamily in MECHANICAL.subfolders(wanted.family)
+    gt2 = next(w for w in MECHANICAL.wanted if w.reference == "GT2 20 dents")
     assert gt2.matches("06_POULIES_ET_COURROIES", "Poulies_GT2", "GT2 20T_6mm_AL5")
     assert not gt2.matches("06_POULIES_ET_COURROIES", "Poulies_GT2", "GT2 120T_6mm")
 
@@ -93,10 +93,10 @@ def test_collect_verify_and_resume(library, pool, web, sources):
              part("twin"), part("wrong", "6000ZZ", "8x22x7"), part("page", "6001"), part("gone", "6002"),
              part("altered", "6200", sha256="0" * 64)]
     tool = collector(library, pool, *parts)
-    report = tool.run(steps=module.STEPS[:1])[0]
+    report = tool.run(steps=MECHANICAL.steps[:1])[0]
     assert (report.found, report.downloaded, report.referenced, len(report.errors)) == (6, 2, 1, 3)
     assert report.states == {VERIFIED: 1, MANUAL: 1}
-    folder = library.root / ROOT_NAME / "01_ROULEMENTS" / "Roulements_minatures"
+    folder = library.root / MECHANICAL.root_name / "01_ROULEMENTS" / "Roulements_minatures"
     assert len(list(folder.iterdir())) == 2
     item = library.repo.by_hash(hashlib.sha256(good).hexdigest())
     assert (item.category_label, item.subcategory) == ("Roulements", "Roulements miniatures")
@@ -105,7 +105,7 @@ def test_collect_verify_and_resume(library, pool, web, sources):
     assert not list(library.paths.downloads.glob("*.part"))
 
     web.calls.clear()                        # une deuxième collecte ne redemande que les échecs
-    again = tool.run(steps=module.STEPS[:1])[0]
+    again = tool.run(steps=MECHANICAL.steps[:1])[0]
     assert again.known == 3 and "good" not in web.calls and again.downloaded == 0
     assert library.scan([]).added == []
 
@@ -118,10 +118,10 @@ def test_collect_verify_and_resume(library, pool, web, sources):
 def test_removed_part_does_not_come_back(library, pool, web, sources):
     web.files = {"good": make_step(sources / "good.step").read_bytes()}
     tool = collector(library, pool, part("good"))
-    tool.run(steps=module.STEPS[:1])
+    tool.run(steps=MECHANICAL.steps[:1])
     library.repo.delete([next(iter(tool.store.entries()))])
     assert tool.store.entries() == {}
-    assert tool.run(steps=module.STEPS[:1])[0].downloaded == 0
+    assert tool.run(steps=MECHANICAL.steps[:1])[0].downloaded == 0
 
 
 def test_existing_component_is_referenced_not_copied(library, pool, web, sources):
@@ -129,7 +129,7 @@ def test_existing_component_is_referenced_not_copied(library, pool, web, sources
     library.import_files([original])
     web.files = {"good": original.read_bytes()}
     tool = collector(library, pool, part("good"))
-    assert tool.run(steps=module.STEPS[:1])[0].referenced == 1
+    assert tool.run(steps=MECHANICAL.steps[:1])[0].referenced == 1
     assert len(library.repo.select()) == 1 and len(tool.store.entries()) == 1
 
 
@@ -143,7 +143,7 @@ def test_manual_files_and_scan(library, pool, sources):
     assert (item.category_label, item.subcategory) == ("Ressorts", "Ressorts compression")
     assert Path(item.path).parent.name == "Ressorts_compression"
 
-    make_step(library.root / ROOT_NAME / "11_RESSORTS" / "Ressorts_lames" / "Lame.step")   # déposé dans l'Explorateur
+    make_step(library.root / MECHANICAL.root_name / "11_RESSORTS" / "Ressorts_lames" / "Lame.step")   # déposé dans l'Explorateur
     library.scan([])
     assert tool.adopt() == 1 and tool.adopt() == 0
     states = tool.verify(JobContext())
@@ -154,7 +154,7 @@ def test_manual_files_and_scan(library, pool, sources):
 
 def test_rejected_models_are_reported_not_downloaded(library, pool, web):
     tool = collector(library, pool, part("false", "6204", "20x47x14", rejected="simple bloc"))
-    report = tool.run(steps=module.STEPS[:1])[0]
+    report = tool.run(steps=MECHANICAL.steps[:1])[0]
     assert (report.found, report.rejected, report.downloaded, web.calls) == (1, 1, 0, [])
     assert tool.rejected() == [("01_ROULEMENTS", "Roulements_minatures", "Essai", "simple bloc", 1)]
 
@@ -162,7 +162,7 @@ def test_rejected_models_are_reported_not_downloaded(library, pool, web):
 def test_reports_index_and_archive(library, pool, web, sources):
     web.files = {"good": make_step(sources / "good.step").read_bytes()}
     tool = collector(library, pool, part("good"), part("false", "6204", rejected="simple bloc"))
-    tool.run(steps=module.STEPS[:1])
+    tool.run(steps=MECHANICAL.steps[:1])
     index, unavailable, catalog, check_report, report = (p.read_text("utf-8-sig") for p in reports.write(tool))
     header, row = index.splitlines()
     assert header.startswith("Référence;Nom;Famille") and row.startswith("608ZZ;ROULEMENT_608ZZ_8x22x7_GENERIC;Roulements")
@@ -176,7 +176,7 @@ def test_reports_index_and_archive(library, pool, web, sources):
 def test_reclassify_moves_file_and_filters(library, pool, web, sources):
     web.files = {"good": make_step(sources / "good.step").read_bytes()}
     tool = collector(library, pool, part("good"))
-    tool.run(steps=module.STEPS[:1])
+    tool.run(steps=MECHANICAL.steps[:1])
     component_id = next(iter(tool.store.entries()))
     tool.reclassify([component_id], "18_COMPOSANTS_DIVERS", "Autres")
     item = library.repo.get(component_id)

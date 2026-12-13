@@ -1,10 +1,9 @@
-"""Arborescence de la collection et références prioritaires."""
+"""Collection mécanique : arborescence et références prioritaires."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
-ROOT_NAME = "FUSION360_BIBLIOTHEQUE_MECANIQUE"
+from collection.domain import Domain, Wanted
 
 # dossier -> (libellé, catégorie de la bibliothèque, sous-dossiers)
 FAMILIES: dict[str, tuple[str, str, tuple[str, ...]]] = {
@@ -61,32 +60,7 @@ EXTRA_FOLDERS = {
 }
 
 
-def subfolders(family: str) -> tuple[str, ...]:
-    return FAMILIES[family][2] + EXTRA_FOLDERS.get(family, ())
-
-
-def family_label(family: str) -> str:
-    return FAMILIES[family][0] if family in FAMILIES else family
-
-
-def sub_label(folder: str) -> str:
-    return folder.replace("_", " ").replace("minatures", "miniatures")
-
-
-@dataclass(frozen=True)
-class Wanted:
-    """Référence demandée en priorité ; `pattern` la reconnaît dans « référence dimensions »."""
-    family: str
-    subfamily: str                           # vide : toute la famille
-    reference: str
-    pattern: str
-    size: str = ""
-
-    def matches(self, family: str, subfamily: str, text: str) -> bool:
-        return family == self.family and self.subfamily in ("", subfamily) and bool(re.search(self.pattern, text, re.I))
-
-
-def _wanted() -> list[Wanted]:
+def _wanted() -> tuple[Wanted, ...]:
     result: list[Wanted] = []
 
     def add(family, subfamily, reference, pattern, size="") -> None:
@@ -122,7 +96,20 @@ def _wanted() -> list[Wanted]:
             add("03_VIS_ET_FIXATIONS", folder, f"{standard} {size}", rf"^{standard} {re.escape(size)}(?![\d.])")
     for module in ("1", "1.5", "2", "3"):
         add("05_ENGRENAGES", "Engrenages_droits", f"Module {module}", rf"^MODULE{re.escape(module)}(?![\d.])")
-    return result
+    return tuple(result)
 
 
-WANTED = _wanted()
+STEPS = (("Roulements", ("01_ROULEMENTS",)), ("Guidages linéaires", ("02_GUIDAGES_LINEAIRES",)),
+         ("Vis et fixations", ("03_VIS_ET_FIXATIONS",)),
+         ("Transmissions", ("05_ENGRENAGES", "06_POULIES_ET_COURROIES", "07_VIS_A_BILLES_ET_TRANSMISSION")),
+         ("Moteurs et réducteurs", ("08_MOTEURS", "09_REDUCTEURS")),
+         ("Autres familles", ("04_ARBRES_ET_AXES", "10_PROFILES_ET_STRUCTURES", "11_RESSORTS", "12_JOINTS_ET_ETANCHEITE",
+                              "13_CHARNIERES_ET_FERMETURES", "14_PNEUMATIQUE", "15_HYDRAULIQUE", "16_ROBOTIQUE",
+                              "17_OUTILLAGE_ET_MACHINE", "18_COMPOSANTS_DIVERS")))
+
+MECHANICAL = Domain(
+    "mecanique", "Collection mécanique", "Rapport de la collection mécanique", "FUSION360_BIBLIOTHEQUE_MECANIQUE",
+    "RAPPORT_COLLECTION_MECANIQUE.html", FAMILIES, STEPS, _wanted(), ("TraceParts", "PARTcommunity / 3Dfindit"), "environ 2,4 Go",
+    EXTRA_FOLDERS, ("Les filetages des vis, écrous et tiges sont simplifiés par les sources.",
+                    "Les fichiers terminés par « _GENERE » ont été construits par l'application aux cotes normalisées, faute de modèle "
+                    "librement téléchargeable. Ce ne sont pas des modèles de fabricant : la note de chaque pièce dit ce qui est simplifié."))

@@ -1,4 +1,4 @@
-"""Collection mécanique : la page de consultation habituelle, limitée à la collection, avec ses actions propres."""
+"""Collection mécanique ou électronique : la page de consultation habituelle, limitée à la collection, avec ses actions propres."""
 from __future__ import annotations
 
 from collections import Counter
@@ -10,7 +10,8 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QMessageBox, QVBoxLayout
 
 from collection import reports
-from collection.tree import FAMILIES, family_label, sub_label, subfolders
+from collection.domain import Domain, sub_label
+from collection.domains import family_label
 from collection.verify import MANUAL, STATE_LABELS, UNCHECKED, VERIFIED
 from services.search import Filters, SearchResult
 from services.text import fold
@@ -25,15 +26,16 @@ _MISSING = 3                                 # page des références indisponibl
 
 class FamilyDialog(QDialog):
     """Choix d'une famille et d'une sous-famille de la collection."""
-    def __init__(self, title: str, text: str, accept: str, family: str = "", subfamily: str = "", parent=None):
+    def __init__(self, domain: Domain, title: str, text: str, accept: str, family: str = "", subfamily: str = "", parent=None):
         super().__init__(parent)
+        self._domain = domain
         self.setWindowTitle(title)
         self.setMinimumWidth(440)
         column = QVBoxLayout(self)
         column.addWidget(label(text, wrap=True))
         form = QFormLayout()
         self.family, self.subfamily = QComboBox(), QComboBox()
-        for key in FAMILIES:
+        for key in domain.families:
             self.family.addItem(family_label(key), key)
         self.family.currentIndexChanged.connect(self._fill)
         self.family.setCurrentIndex(max(0, self.family.findData(family)))
@@ -46,7 +48,7 @@ class FamilyDialog(QDialog):
 
     def _fill(self) -> None:
         self.subfamily.clear()
-        for folder in subfolders(self.family.currentData()):
+        for folder in self._domain.subfolders(self.family.currentData()):
             self.subfamily.addItem(sub_label(folder), folder)
 
     @property
@@ -58,9 +60,11 @@ class CollectionPage(BrowserPage):
     FACETS = {"family": "Toutes les familles", "subfamily": "Toutes les sous-familles", "manufacturer": "Tous les fabricants",
               "format": "Tous les formats", "verification": "Tous les contrôles"}
 
-    def __init__(self, app):
+    def __init__(self, app, key: str):
         self._job = None
-        super().__init__(app, "Collection mécanique")
+        self.collection = app.collections[key]
+        self.scope = self.collection.domain
+        super().__init__(app, self.scope.label)
         self.empty_text.setMaximumWidth(620)
 
     # --- construction -------------------------------------------------------
@@ -95,7 +99,7 @@ class CollectionPage(BrowserPage):
         chosen = {key: self.facets[key].currentData() for key in _OWN}
 
         def run(ctx) -> SearchResult:
-            entries = self.app.collection.store.entries()
+            entries = self.collection.store.entries()
 
             def accepted(entry, skip: str = "") -> bool:
                 return all(key == skip or value is None or getattr(entry, key) == value for key, value in chosen.items())
@@ -108,26 +112,26 @@ class CollectionPage(BrowserPage):
         return run
 
     def _facet_labels(self) -> dict[str, dict]:
-        return {"family": {f: family_label(f) for f in FAMILIES}, "verification": STATE_LABELS,
-                "subfamily": {s: sub_label(s) for f in FAMILIES for s in subfolders(f)}}
+        return {"family": {f: family_label(f) for f in self.scope.families}, "verification": STATE_LABELS,
+                "subfamily": {s: sub_label(s) for f in self.scope.families for s in self.scope.subfolders(f)}}
 
     def reload(self) -> None:
         """Inscrit d'abord les fichiers déposés à la main dans les dossiers de la collection."""
-        self.app.jobs.run("Collection", lambda ctx: self.app.collection.adopt(), lambda _: self.search(), visible=False)
+        self.app.jobs.run("Collection", lambda ctx: self.collection.adopt(), lambda _: self.search(), visible=False)
 
     def _show(self, serial: int, result: SearchResult) -> None:
         super()._show(serial, result)
         if serial != self._serial:
             return
-        rows = self.app.collection.store.summary()
+        rows = self.collection.store.summary()
         total = {key: sum(r[key] for r in rows) for key in ("total", "step", "f3d", "stl", VERIFIED, UNCHECKED, MANUAL)}
         self.summary.setText(
             f"{human_count(total['total'])} fichiers : {human_count(total['step'])} STEP, {total['f3d']} F3D, {total['stl']} STL.  "
             f"{human_count(total[VERIFIED])} vérifiés, {human_count(total[UNCHECKED])} non contrôlés, "
             f"{human_count(total[MANUAL])} à vérifier à la main." if rows else "")
         if not rows:
-            self.empty_text.setText("La collection est vide. « Compléter la collection » télécharge les pièces sous licence libre, "
-                                    "environ 2,4 Go, et contrôle leurs cotes.")
+            self.empty_text.setText("La collection est vide. « Compléter la collection » télécharge les pièces librement accessibles, "
+                                    f"{self.scope.volume}, et contrôle leurs cotes.")
         self.empty_import.hide()
         self._fill_missing()
         if self._view == _MISSING:
@@ -137,7 +141,7 @@ class CollectionPage(BrowserPage):
         tree, words = self.missing.tree, fold(self.field.text()).split()
         family, subfamily = (self.facets[key].currentData() for key in ("family", "subfamily"))
         tree.clear()
-        for m in self.app.collection.store.missing():
+        for m in self.collection.store.missing():
             hay = fold(f"{m.reference} {family_label(m.family)} {sub_label(m.subfamily)} {m.size} {m.source}")
             if family in (None, m.family) and subfamily in (None, m.subfamily) and all(w in hay for w in words):
                 self.missing.add([m.reference, family_label(m.family), sub_label(m.subfamily), m.size, m.source, m.note], m.url)
@@ -175,12 +179,12 @@ class CollectionPage(BrowserPage):
     def collect(self) -> None:
         answer = QMessageBox.question(
             self, "Compléter la collection",
-            "Interroger les sources libres (step.parts, FreeCAD-library, Adafruit, BlacksmithAI) et télécharger les pièces absentes ?\n\n"
-            "La première collecte représente environ 2,4 Go. Elle peut être interrompue et reprendre plus tard. "
+            f"Interroger les sources libres ({', '.join(self.collection.sources)}) et télécharger les pièces absentes ?\n\n"
+            f"La première collecte représente {self.scope.volume}. Elle peut être interrompue et reprendre plus tard. "
             "Aucun fichier existant n'est remplacé.")
         if answer != QMessageBox.Yes:
             return
-        collection = self.app.collection
+        collection = self.collection
 
         def work(ctx):
             result = collection.run(ctx, refresh=True, on_batch=self._changed)
@@ -195,7 +199,7 @@ class CollectionPage(BrowserPage):
             if failures:
                 QMessageBox.warning(self, "Pièces non récupérées", "\n".join(failures[:15]) + (
                     f"\n… et {len(failures) - 15} autres" if len(failures) > 15 else ""))
-        self._start("Collection mécanique", work, done)
+        self._start(self.scope.label, work, done)
 
     def verify(self) -> None:
         """Contrôle la sélection, ou toutes les pièces affichées."""
@@ -206,40 +210,40 @@ class CollectionPage(BrowserPage):
         def done(states: Counter) -> None:
             self.app.message.emit(f"Contrôle terminé : {human_count(states[VERIFIED])} vérifiés, {human_count(states[UNCHECKED])} sans cote "
                                   f"à comparer, {human_count(states[MANUAL])} à vérifier à la main", "info")
-        self._start("Contrôle de la collection", lambda ctx: self.app.collection.verify(ctx, ids, self._changed), done)
+        self._start("Contrôle de la collection", lambda ctx: self.collection.verify(ctx, ids, self._changed), done)
 
     def write_reports(self) -> None:
         def work(ctx) -> Path:
-            self.app.collection.update_missing()
-            return reports.write(self.app.collection)[-1]
+            self.collection.update_missing()
+            return reports.write(self.collection)[-1]
         self._start("Rapports de la collection", work, lambda path: QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))))
 
     def add_files(self) -> None:
         names, _ = QFileDialog.getOpenFileNames(self, "Ajouter des fichiers à la collection", "", FILE_FILTER)
         if not names:
             return
-        dialog = FamilyDialog("Ajouter à la collection", f"{len(names)} fichier(s) à copier. Les originaux ne sont pas touchés.", "Ajouter",
+        dialog = FamilyDialog(self.scope, "Ajouter à la collection", f"{len(names)} fichier(s) à copier. Les originaux ne sont pas touchés.", "Ajouter",
                               self.facets["family"].currentData() or "", self.facets["subfamily"].currentData() or "", self)
         if not dialog.exec():
             return
         family, subfamily = dialog.choice
 
         def work(ctx):
-            report = self.app.collection.add_files([Path(n) for n in names], family, subfamily, ctx)
-            self.app.collection.verify(ctx, report.added, self._changed)
-            self.app.collection.update_missing()
+            report = self.collection.add_files([Path(n) for n in names], family, subfamily, ctx)
+            self.collection.verify(ctx, report.added, self._changed)
+            self.collection.update_missing()
             return report
         self._start("Ajout à la collection", work, lambda report: show_report(self, report))
 
     def move_selection(self) -> None:
         items = self.selection()
-        entry = self.app.collection.store.entry(items[0].id) if items else None
+        entry = self.collection.store.entry(items[0].id) if items else None
         if not entry:
             return
         text = items[0].name if len(items) == 1 else f"{len(items)} composants"
         if any(i.linked for i in items):
             text += "\nLes fichiers indexés sur place ne bougent pas du disque, seule leur fiche change."
-        dialog = FamilyDialog("Changer de famille", text, "Déplacer", entry.family, entry.subfamily, self)
+        dialog = FamilyDialog(self.scope, "Changer de famille", text, "Déplacer", entry.family, entry.subfamily, self)
         if dialog.exec():
             ids, choice = [i.id for i in items], dialog.choice
-            self._start("Déplacement", lambda ctx: self.app.collection.reclassify(ids, *choice), lambda _: None)
+            self._start("Déplacement", lambda ctx: self.collection.reclassify(ids, *choice), lambda _: None)

@@ -587,12 +587,15 @@ _REJECTED = {
         "linear-actuator", "control-knob", "hinge", "latch", "handle", "leveling-foot", "rubber-foot", "caster",
         "spring-ball-indexing-plungers", "vibration-isolator", "dashpot-gas-strut-envelopes", "spindle-mount-rings",
         "nema-bracket", "v-wheels-and-spacers", "v-slot-plates-and-brackets", "rail-end-stops-travel-limit-flags",
-        "drawer-slide", "double-ended-stud", "clevis-pin", "cotter-pin"), _SHAPELESS),
+        "drawer-slide", "double-ended-stud", "clevis-pin", "cotter-pin", "cable-gland-grommet"), _SHAPELESS),
     **dict.fromkeys(("profile-linear-rail", "linear-rail-carriage", "round-shaft-support", "supported-round-rail",
                      "linear-bearing-block", "ball-screw"), _WRONG),
+    **dict.fromkeys(("thermal-pad", "heat-spreader", "peltier-module", "project-box", "din-rail-enclosure"),
+                    "cotes différentes de celles annoncées (largeur presque nulle)"),
 }
 # Modèles simplifiés malgré tout fidèles à leurs cotes normalisées.
-_FAITHFUL = {"deep-groove-ball-bearing", "linear-bearing", "linear-bearing-housing", "set-screw", "nema-stepper-motor", "axial-fan"}
+_FAITHFUL = {"deep-groove-ball-bearing", "linear-bearing", "linear-bearing-housing", "set-screw", "nema-stepper-motor", "axial-fan",
+             "pcb-support", "pcb-card-guide"}
 # Séries dont la longueur réelle est le double de celle annoncée par la source.
 _DOUBLED = {"ground-shaft", "metric-threaded-rod", "dowel-pin", "slotted-spring-pin"}
 
@@ -620,13 +623,14 @@ def _license(item: dict) -> str:
     return "MIT (step.parts)"
 
 
-def candidate(item: dict) -> Candidate | None:
+def candidate(item: dict, rules: dict | None = None) -> Candidate | None:
     """Classe une fiche de l'API step.parts ; None si elle n'a pas sa place dans la collection."""
     attributes, name = item["attributes"], item["name"].replace("_", " ")
     doubled = item["family"] in _DOUBLED and "lengthMm" in attributes
     if doubled:
         attributes = {**attributes, "lengthMm": attributes["lengthMm"] * 2}
-    rule = RULES.get(item["family"]) or (actuator if item["category"] == "actuator" else None)
+    rules = RULES if rules is None else rules
+    rule = rules.get(item["family"]) or (actuator if rules is RULES and item["category"] == "actuator" else None)
     result = rule(item, attributes, name) if rule else None
     if result is None:
         return None
