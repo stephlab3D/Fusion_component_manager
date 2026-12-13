@@ -4,9 +4,9 @@ Bibliothèque locale de composants CAO pour Windows : classement, recherche tol�
 
 ## Démarrer
 
-Double-clique sur `Lancer Fusion Component Manager.bat`.
+Double-clique sur `dist\FusionComponentManager\FusionComponentManager.exe` (voir [Exécutable](#exécutable)), ou sur `Lancer Fusion Component Manager.bat` pour la version source.
 
-Installation sur un autre PC (Python 3.13 64 bits requis) :
+Version source sur un autre PC (Python 3.13 64 bits requis) :
 
 ```powershell
 py -3.13 -m venv .venv
@@ -111,6 +111,20 @@ Choix techniques :
 .venv\Scripts\python -m pytest
 ```
 
-## Pas encore fait
+## Exécutable
 
-Exécutable Windows.
+```powershell
+.venv\Scripts\python installer\build.py
+```
+
+Le programme est créé dans `dist\FusionComponentManager` (environ 500 Mo, dont OpenCascade, VTK et Qt). Python n'est pas nécessaire pour l'utiliser. Le dossier peut être déplacé en entier ; l'exécutable seul ne suffit pas.
+
+- Une reconstruction remplace le programme et conserve `config` et `logs`. À la première construction, les préférences de la version source sont reprises.
+- Le fichier n'est pas signé : sur un autre PC, Windows peut afficher un avertissement SmartScreen.
+- N'ouvre pas en même temps la version source et l'exécutable sur la même bibliothèque.
+
+## Limites connues
+
+- Les F3D ne s'affichent pas en 3D dans l'application : format propriétaire, seule leur miniature est lue.
+- L'insertion d'un 3MF depuis le module Fusion n'a pas été essayée.
+- Les catalogues BlacksmithAI et Schutawill sont lus dans leurs pages : si les sites changent de présentation, l'application le signale et garde la dernière copie.

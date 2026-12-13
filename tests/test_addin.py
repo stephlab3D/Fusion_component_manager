@@ -1,3 +1,4 @@
+import os
 import importlib
 import json
 import sys
@@ -58,3 +59,17 @@ def test_install_status_and_uninstall(reader, library, tmp_path):
     installer.uninstall()
     assert installer.status(library.root) == "absent" and other.exists()
     assert json.loads((installer.SOURCE / f"{installer.NAME}.manifest").read_text("utf-8"))["type"] == "addin"
+
+
+def test_fusion_does_not_inherit_our_libraries(monkeypatch, tmp_path):
+    from integrations.fusion360 import launcher
+    seen = {}
+    monkeypatch.setattr(launcher, "FROZEN", True)
+    monkeypatch.setattr(launcher, "RESOURCE_DIR", tmp_path)
+    monkeypatch.setattr(launcher.subprocess, "Popen", lambda command, **kw: seen.update(kw["env"], command=command))
+    monkeypatch.setenv("QT_PLUGIN_PATH", str(tmp_path / "PySide6/plugins"))
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "1")
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}C:\\Windows")
+    launcher._start(["fusion"])
+    assert seen["command"] == ["fusion"] and seen["PATH"] == "C:\\Windows"
+    assert "QT_PLUGIN_PATH" not in seen and "OPENBLAS_NUM_THREADS" not in seen

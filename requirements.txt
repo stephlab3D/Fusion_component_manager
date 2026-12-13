@@ -6,3 +6,5 @@ RapidFuzz==3.14.7
 zstandard==0.26.0
 # développement
 pytest==9.2.0
+# construction de l'exécutable
+pyinstaller==6.22.3

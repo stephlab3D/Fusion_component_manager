@@ -5,7 +5,9 @@ import socket
 import urllib.error
 import urllib.request
 
-USER_AGENT = "FusionComponentManager/0.3"
+from config.version import VERSION
+
+USER_AGENT = f"FusionComponentManager/{VERSION}"
 TIMEOUT = 30
 
 

@@ -5,6 +5,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from config.paths import FROZEN, RESOURCE_DIR
+
 
 class FusionNotFound(RuntimeError):
     pass
@@ -40,19 +42,44 @@ def is_running() -> bool:
     return "fusion360.exe" in result.stdout.lower()
 
 
+def _start(command) -> None:
+    """Lance un programme externe sans lui transmettre nos bibliothèques.
+
+    L'exécutable PyInstaller règle Qt et la recherche des DLL pour lui-même. Fusion, qui utilise aussi Qt,
+    hériterait de ces réglages et chargerait nos fichiers à la place des siens.
+    """
+    environment = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"}
+    if not FROZEN:
+        subprocess.Popen(command, close_fds=True, env=environment)
+        return
+    import ctypes
+    own = os.path.normcase(RESOURCE_DIR)
+    for name, value in list(environment.items()):
+        kept = [part for part in value.split(os.pathsep) if not os.path.normcase(part).startswith(own)]
+        if kept and not name.upper().startswith(("_PYI_", "_MEIPASS")):
+            environment[name] = os.pathsep.join(kept)
+        else:
+            del environment[name]
+    ctypes.windll.kernel32.SetDllDirectoryW(None)
+    try:
+        subprocess.Popen(command, close_fds=True, env=environment)
+    finally:
+        ctypes.windll.kernel32.SetDllDirectoryW(str(RESOURCE_DIR))
+
+
 def open_in_fusion(path: Path, override: str = "") -> None:
     if not path.is_file():
         raise FileNotFoundError(f"Fichier introuvable : {path}")
     executable = find_fusion(override)
     if not executable:
         raise FusionNotFound("Fusion 360 n'a pas été trouvé. Indique son emplacement dans les paramètres.")
-    subprocess.Popen([str(executable), str(path)], close_fds=True)
+    _start([str(executable), str(path)])
 
 
 def reveal(path: Path) -> None:
     """Ouvre l'Explorateur avec le fichier sélectionné."""
     if path.exists():
-        subprocess.Popen(f'explorer /select,"{path}"')
+        _start(f'explorer /select,"{path}"')
     elif path.parent.is_dir():
         os.startfile(path.parent)
     else:

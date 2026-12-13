@@ -5,7 +5,11 @@ Aucun import lourd au niveau du module : les processus de conversion réimporten
 from __future__ import annotations
 
 import multiprocessing
+import os
 import sys
+
+# NumPy réserve sinon un tampon par cœur (environ 700 Mo par processus), inutile ici.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 
 def _configure_logging() -> None:

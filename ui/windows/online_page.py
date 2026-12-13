@@ -168,7 +168,7 @@ class OnlinePage(Page):
         content = QHBoxLayout()
         content.setSpacing(14)
         self.results = _tree([("Pièce", 400), ("Source", 120), ("Rubrique", 170), ("Formats", 100), ("Bibliothèque", 110)])
-        self.results.currentItemChanged.connect(lambda item, _: self._select(item))
+        self.results.itemSelectionChanged.connect(self._select)
         content.addWidget(self.results, 1)
         self.details = OnlineDetails(app)
         content.addWidget(self.details)
@@ -262,10 +262,11 @@ class OnlinePage(Page):
             rows.append(row)
         self.results.addTopLevelItems(rows)
         self.results.setUpdatesEnabled(True)
-        self._select(None)
+        self._select()
 
-    def _select(self, row: QTreeWidgetItem | None) -> None:
-        part = row.data(0, Qt.UserRole) if row else None
+    def _select(self) -> None:
+        rows = self.results.selectedItems()
+        part = rows[0].data(0, Qt.UserRole) if rows else None
         self.details.show_part(part, bool(part) and part.page_url in self._owned)
 
     def open_site(self, site: Site) -> None:

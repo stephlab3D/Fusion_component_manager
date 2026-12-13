@@ -7,6 +7,7 @@ from PySide6.QtCore import QByteArray, QSize, Qt
 from PySide6.QtWidgets import (QButtonGroup, QFileDialog, QHBoxLayout, QMainWindow, QMenu, QPushButton, QStackedWidget,
                                QVBoxLayout, QWidget)
 
+from config.version import VERSION
 from models.categories import ELECTRONIC, MECHANICAL
 from models.component import SUPPORTED_FORMATS
 from ui.dialogs.component_dialogs import FILE_FILTER, ImportDialog, show_report
@@ -26,7 +27,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.app = app
         app.window = self
-        self.setWindowTitle("Fusion Component Manager")
+        self.setWindowTitle(f"Fusion Component Manager {VERSION}")
         self.setMinimumSize(1080, 680)
         self.resize(1480, 900)
         self.setAcceptDrops(True)
