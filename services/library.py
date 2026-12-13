@@ -274,6 +274,15 @@ class Library:
         report.updated = len(removed)
         return report
 
+    def forget_folders(self, folders: list[Path], still_watched: list[Path]) -> None:
+        """Retire les fiches des fichiers indexés sur place qui ne sont plus dans aucun dossier surveillé."""
+        under = lambda path, roots: any(Path(path).is_relative_to(r) for r in roots)
+        ids = [c.id for c in self.repo.select("c.linked = 1")
+               if under(c.path, folders) and not under(c.path, still_watched)]
+        self.repo.delete(ids)
+        self.index.remove(ids)
+        self.repo.log("dossier", f"Surveillance arrêtée : {', '.join(map(str, folders))} ({len(ids)} fiche(s) retirée(s))")
+
     def relink(self, component_id: int, path: Path) -> None:
         """Rattache une fiche dont le fichier a disparu à son nouvel emplacement."""
         if path.suffix.lower() not in SUPPORTED_FORMATS:
