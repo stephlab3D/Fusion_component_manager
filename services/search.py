@@ -26,7 +26,7 @@ _SYNONYMS = [
     "boitier enclosure case housing package", "entretoise spacer standoff", "support holder mount", "rail guide",
     "verin cylinder", "joint seal gasket", "profile extrusion", "carte board", "pile battery accu batterie",
     "potentiometre potentiometer", "varistance varistor", "broche pin", "barrette pinheader header",
-    "embase socket pinsocket", "ventilateur fan", "dissipateur heatsink", "alimentation power",
+    "embase socket pinsocket", "ventilateur fan", "dissipateur heatsink", "alimentation power", "pompe pump",
 ]
 _STOPWORDS = {"de", "du", "des", "le", "la", "les", "un", "une", "a", "au", "pour", "avec", "et", "en",
               "dents", "dent", "teeth", "tooth", "serie", "type", "ref", "reference"}

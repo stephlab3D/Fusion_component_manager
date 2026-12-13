@@ -11,6 +11,9 @@ from PySide6.QtWidgets import QMessageBox, QWidget
 from config.settings import Settings
 from integrations.fusion360 import launcher
 from models.component import Component
+from online.browser_files import extract, remove_extracted
+from online.downloads import DownloadManager
+from online.service import OnlineService
 from services.conversion import ConversionPool
 from services.library import Library, LibraryError, Report
 from services.previews import build_previews, prune_cache
@@ -25,6 +28,7 @@ class App(QObject):
     message = Signal(str, str)               # texte, niveau (info, warning, error)
     show_component = Signal(int, list)       # composant à afficher en 3D, liste de navigation
     navigate = Signal(str)
+    download_changed = Signal(object)        # téléchargement modifié
 
     def __init__(self, settings: Settings, library: Library):
         super().__init__()
@@ -34,6 +38,8 @@ class App(QObject):
         self.jobs.failed.connect(lambda label, error: self.message.emit(f"{label} : {error}", "error"))
         self.pool = ConversionPool(settings.workers, settings.conversion_timeout)
         self.viewer_pool = ConversionPool(1, settings.conversion_timeout)
+        self.online = OnlineService(library.paths.catalogs)
+        self.downloads = DownloadManager(library, lambda item: self.jobs.post(self.download_changed.emit, item))
         self.window: QWidget | None = None
         self._preview_job = None
         self._scan_job = None
@@ -46,6 +52,7 @@ class App(QObject):
         self.jobs.run("Sauvegarde de la base", lambda ctx: self.library.backup(self.settings.backup_keep), visible=False)
         self.jobs.run("Nettoyage du cache", lambda ctx: prune_cache(
             self.library.paths.cache, self.settings.cache_limit_mb), visible=False)
+        self.jobs.run("Fichiers temporaires", lambda ctx: remove_extracted(self.library.paths.downloads), visible=False)
         if self.settings.scan_on_start:
             self.scan(quiet=True)
         else:
@@ -110,6 +117,41 @@ class App(QObject):
             on_report(report)
         self.jobs.run("Import", lambda ctx: self.library.import_files(paths, ctx, category_id), done)
 
+    def store_downloads(self, items: list, category_id: int | None) -> None:
+        """Range des téléchargements contrôlés ; sans catégorie, chacun va dans celle qui lui est proposée."""
+        def work(ctx):
+            added, errors = [], []
+            for done, item in enumerate(items):
+                ctx.check()
+                ctx.progress(done, len(items), item.name)
+                try:
+                    if component_id := self.downloads.store(item, category_id):
+                        added.append(component_id)
+                except (LibraryError, OSError) as exc:
+                    log.warning("Classement impossible : %s", item.name, exc_info=True)
+                    errors.append(f"{item.name} : {exc}")
+            return added, errors
+
+        def done(result) -> None:
+            added, errors = result
+            if added:
+                self.library_changed.emit()
+                self.build_previews()
+                self.message.emit(f"{len(added)} composant(s) ajouté(s) à la bibliothèque", "info")
+            if errors:
+                QMessageBox.warning(self.window, "Classement impossible", "\n".join(errors))
+        self.jobs.run("Classement", work, done)
+
+    def import_browser_files(self, paths: list[Path]) -> None:
+        """Importe des fichiers récupérés avec le navigateur ; les archives ZIP sont d'abord extraites."""
+        def work(ctx):
+            result = []
+            for path in paths:
+                ctx.check()
+                result += extract(path, self.library.paths.downloads) if path.suffix.lower() == ".zip" else [path]
+            return result
+        self.jobs.run("Lecture des archives", work, lambda files: self.window.import_paths(files))
+
     def watch_folders(self, folders: list[Path]) -> None:
         known = {p.lower() for p in self.settings.watched_folders}
         self.settings.watched_folders += [str(f) for f in folders if str(f).lower() not in known]
@@ -145,6 +187,7 @@ class App(QObject):
 
     def shutdown(self) -> None:
         self._fusion_timer.stop()
+        self.downloads.close()
         self.jobs.shutdown()
         self.viewer_pool.close()
         self.pool.close()

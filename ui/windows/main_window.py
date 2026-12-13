@@ -14,7 +14,9 @@ from ui.styles import theme
 from ui.widgets.common import StatusArea, label
 from ui.windows.browser_page import BrowserPage
 from ui.windows.dashboard_page import DashboardPage
+from ui.windows.downloads_page import DownloadsPage
 from ui.windows.files_page import FilesPage
+from ui.windows.online_page import OnlinePage
 from ui.windows.settings_page import SettingsPage
 from ui.windows.viewer_page import ViewerPage
 
@@ -64,6 +66,8 @@ class MainWindow(QMainWindow):
                 ("electronic", "Bibliothèque électronique", "electronic", BrowserPage(app, "Bibliothèque électronique", ELECTRONIC)),
                 ("search", "Recherche avancée", "search", BrowserPage(app, "Recherche avancée", advanced=True)),
                 ("viewer", "Visualiseur 3D", "viewer", self.viewer),
+                ("online", "Sources en ligne", "online", OnlinePage(app)),
+                ("downloads", "Téléchargements", "download", DownloadsPage(app)),
                 ("files", "Gestion des fichiers", "files", self.files),
                 ("settings", "Paramètres", "settings", SettingsPage(app))):
             self._add_page(key, title, icon, page)
@@ -90,6 +94,10 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(self.pages[key])
         if tab:
             self.pages[key].show_tab(tab)
+
+    def search_library(self, text: str) -> None:
+        self.go("all")
+        self.pages["all"].field.setText(text)
 
     def _show_component(self, component_id: int, ids: list[int]) -> None:
         self.go("viewer")

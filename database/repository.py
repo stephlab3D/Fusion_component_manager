@@ -162,6 +162,10 @@ class Repository:
     def ignored(self) -> set[str]:
         return {r[0].lower() for r in self.db.query("SELECT path FROM ignored")}
 
+    def urls(self) -> set[str]:
+        """Pages d'origine des composants présents."""
+        return {r[0] for r in self.db.query("SELECT DISTINCT url FROM components WHERE url <> ''")}
+
     # --- journal ------------------------------------------------------------
     def log(self, action: str, detail: str, level: str = "info") -> None:
         with self.db.transaction() as con:

@@ -33,6 +33,8 @@ class LibraryPaths:
     @property
     def downloads(self) -> Path: return self.data / "downloads"
     @property
+    def catalogs(self) -> Path: return self.data / "catalogs"
+    @property
     def scan_request(self) -> Path: return self.data / "scan.request"
 
     def create(self) -> None:

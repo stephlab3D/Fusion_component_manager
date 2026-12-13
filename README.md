@@ -50,6 +50,37 @@ Le module lit la base sans jamais l'écrire. L'application indexe un export en q
 
 En ligne de commande : `.venv\Scripts\python.exe -m integrations.fusion360.installer install` (ou `uninstall`, `status`).
 
+## Sources en ligne
+
+La page montre d'abord ce que contient déjà la bibliothèque, puis les pièces en ligne avec leur source, leur licence et leurs formats. Seul le texte tapé est envoyé, et uniquement quand tu ouvres un site externe : la recherche dans les trois catalogues intégrés se fait sur une copie locale, mise à jour chaque semaine et utilisable hors connexion.
+
+Téléchargement intégré :
+
+| Source | Accès | Formats | Licence |
+|---|---|---|---|
+| step.parts | API publique officielle | STEP | dépôt MIT |
+| BlacksmithAI | document public `llms-full.txt` et pages des pièces | STEP, STL | gratuit avec attribution, détail sur chaque fiche |
+| Schutawill | page de la bibliothèque, 2 assemblages | STEP | CC BY 4.0 |
+
+Ouverture dans le navigateur (vérifié le 13/12/2026) :
+
+| Site | Raison | Recherche pré-remplie |
+|---|---|---|
+| TraceParts | l'API demande une clé délivrée par TraceParts | oui |
+| MISUMI | compte obligatoire, téléchargement en masse interdit | oui |
+| PARTcommunity | remplacé par 3Dfindit, accès automatique bloqué | oui |
+| SKF, NSK, igus | aucune API CAO publique trouvée | oui |
+| Innerscene | recherche automatique interdite par le site | oui, non vérifiée |
+| GrabCAD | accès automatique refusé | non, texte copié |
+| norelem | robots exclus par le site | non, texte copié |
+| Normtorial | téléchargement automatique interdit par le site | non, texte copié |
+
+### Téléchargements
+
+Trois transferts à la fois, avec annulation et reprise au même endroit quand le serveur le permet. Un fichier arrive dans `.fcm/downloads`, est contrôlé (taille, empreinte si la source la publie, contenu STEP complet), puis attend que tu cliques sur **Classer**. Un fichier identique à un composant existant est signalé et n'est pas ajouté. Rien n'est remplacé.
+
+L'onglet **Depuis ton navigateur** liste les fichiers CAO et archives ZIP des 7 derniers jours de ton dossier Téléchargements. Les originaux ne sont ni déplacés ni modifiés.
+
 ## Données
 
 | Emplacement | Contenu |
@@ -58,6 +89,7 @@ En ligne de commande : `.venv\Scripts\python.exe -m integrations.fusion360.insta
 | `FUSION_COMPONENT_LIBRARY/.fcm/library.db` | base SQLite |
 | `FUSION_COMPONENT_LIBRARY/.fcm/backups/` | sauvegardes de la base (une à chaque démarrage, 15 gardées) |
 | `FUSION_COMPONENT_LIBRARY/.fcm/thumbnails`, `cache` | miniatures et modèles convertis |
+| `FUSION_COMPONENT_LIBRARY/.fcm/catalogs`, `downloads` | catalogues en ligne et fichiers en attente de classement |
 | `config/settings.json` | préférences |
 | `logs/fcm.log` | journal technique |
 
@@ -65,7 +97,7 @@ Les sauvegardes contiennent la base, pas les fichiers CAO.
 
 ## Architecture
 
-`models` (données) ← `database` (SQLite) ← `services` (bibliothèque, recherche, conversions) ← `ui` (PySide6). `viewers` lit et affiche les modèles, `integrations/fusion360` parle à Fusion.
+`models` (données) ← `database` (SQLite) ← `services` (bibliothèque, recherche, conversions) ← `ui` (PySide6). `viewers` lit et affiche les modèles, `integrations/fusion360` parle à Fusion, `online` gère les catalogues et les téléchargements.
 
 Choix techniques :
 
@@ -81,4 +113,4 @@ Choix techniques :
 
 ## Pas encore fait
 
-Catalogues en ligne, gestionnaire de téléchargements, exécutable Windows.
+Exécutable Windows.

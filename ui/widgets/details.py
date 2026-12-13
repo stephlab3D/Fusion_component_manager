@@ -109,7 +109,7 @@ class DetailsPanel(QWidget):
                 field.setTextFormat(Qt.PlainText)
                 self.form.addRow(label(title, "muted"), field)
         if item.url:
-            link = label(f'<a style="color:{theme.ACCENT}" href="{escape(item.url, quote=True)}">Page du fabricant</a>')
+            link = label(f'<a style="color:{theme.ACCENT}" href="{escape(item.url, quote=True)}">Ouvrir la page</a>')
             link.linkActivated.connect(self.app.open_url)
             self.form.addRow(label("Lien", "muted"), link)
 
