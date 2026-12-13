@@ -13,6 +13,7 @@ from urllib.parse import quote
 from collection.collector import Collector
 from collection.domain import Domain, sub_label
 from collection.domains import family_label
+from collection.generated import SOURCE as GENERATED
 from collection.store import Entry, Missing
 from collection.verify import MANUAL, STATE_LABELS, UNCHECKED, VERIFIED
 from models.component import Component
@@ -160,11 +161,12 @@ def _verification(parts: list[tuple[Entry, Component]]) -> str:
 def _report(domain: Domain, parts: list[tuple[Entry, Component]], missing: list[Missing], rejected: list, root: Path, database: Path) -> str:
     states, formats = Counter(e.verification for e, _ in parts), Counter(c.format for _, c in parts)
     copied = sum(not c.linked and bool(c.url) and c.file.is_relative_to(root) for _, c in parts)
-    local = sum(c.linked for _, c in parts)
+    local, built = sum(c.linked for _, c in parts), sum(c.source == GENERATED for _, c in parts)
     references = {(m.family, m.subfamily, m.reference) for m in missing}
     dropped = sum(r[-1] for r in rejected)
     tiles = [("Modèles trouvés", sum(bool(c.url) for _, c in parts) + dropped), ("Écartés car inexacts", dropped),
-             ("Fichiers téléchargés", copied), *([("Déjà dans tes dossiers", local)] if local else []), ("STEP", formats["STEP"]), ("F3D", formats["F3D"]),
+             ("Fichiers téléchargés", copied), *([("Déjà dans tes dossiers", local)] if local else []),
+             *([("Générés aux cotes normalisées", built)] if built else []), ("STEP", formats["STEP"]), ("F3D", formats["F3D"]),
              ("STL seuls", formats["STL"]), ("Vérifiés", states[VERIFIED]), ("Non contrôlés", states[UNCHECKED]),
              ("À vérifier à la main", states[MANUAL]), ("Références indisponibles", len(references))]
 
@@ -180,7 +182,7 @@ def _report(domain: Domain, parts: list[tuple[Entry, Component]], missing: list[
 
     sources: dict[str, list] = defaultdict(lambda: [0, 0, set()])
     for _, c in parts:
-        entry = sources[c.source if c.url or c.linked else "Ajouts manuels"]
+        entry = sources[c.source if c.url or c.linked or c.source == GENERATED else "Ajouts manuels"]
         entry[0] += 1
         entry[2].add(c.license or "non précisée par la source")
     for _, _, source, _, count in rejected:

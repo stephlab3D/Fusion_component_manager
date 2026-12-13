@@ -1,6 +1,7 @@
 """Pièces construites sur place : catalogue cohérent, formes valides, marquage, contrôle des cotes."""
 import pytest
 
+from collection import reports
 from collection.collector import Collector, unique_names
 from collection.generated import SOURCE, catalog
 from collection.shapes import BUILDERS, build
@@ -39,6 +40,8 @@ def test_generated_part_is_collected_and_checked(library, pool, wanted):
     assert (report.downloaded, report.states[VERIFIED], report.errors) == (1, 1, [])
     item = library.repo.get(next(iter(tool.store.entries())))
     assert item.file.name == part.filename and item.manufacturer == "" and item.source == SOURCE
+    report = next(p for p in reports.write(tool) if p.name == MECHANICAL.report).read_text("utf-8")
+    assert "Générés aux cotes normalisées" in report and SOURCE in report and "Ajouts manuels" not in report
     assert not any(m.reference == wanted and not m.manufacturer for m in tool.store.missing())
 
 
