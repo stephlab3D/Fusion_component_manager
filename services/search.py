@@ -6,8 +6,12 @@ import threading
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 
-from rapidfuzz import fuzz, process
+try:
+    from rapidfuzz import fuzz, process
+except ImportError:                          # le Python de Fusion 360 n'a pas cette bibliothèque
+    fuzz = process = None
 
 from models.component import Component
 from services.text import compact, fold, join_units, tokens, words
@@ -27,6 +31,22 @@ _SYNONYMS = [
 _STOPWORDS = {"de", "du", "des", "le", "la", "les", "un", "une", "a", "au", "pour", "avec", "et", "en",
               "dents", "dent", "teeth", "tooth", "serie", "type", "ref", "reference"}
 _CRITERIA = re.compile(r"\b(diametre|diam|longueur|long)\s*[=:]?\s*(\d+(?:\.\d+)?)\s*(?:mm)?\b")
+
+
+def _close_words(term: str, vocabulary: list[str], cutoff: int) -> list[tuple[str, float]]:
+    """Mots proches de `term` avec leur ressemblance sur 100."""
+    if process:
+        return [(word, ratio) for word, ratio, _ in process.extract(
+            term, vocabulary, scorer=fuzz.ratio, score_cutoff=cutoff, limit=12)]
+    matcher = SequenceMatcher(autojunk=False, b=term)
+    found = []
+    for word in vocabulary:
+        if 200 * min(len(word), len(term)) < cutoff * (len(word) + len(term)):
+            continue                         # longueurs trop différentes pour atteindre le seuil
+        matcher.set_seq1(word)
+        if matcher.quick_ratio() * 100 >= cutoff and (ratio := matcher.ratio() * 100) >= cutoff:
+            found.append((word, ratio))
+    return sorted(found, key=lambda w: -w[1])[:12]
 
 
 def _build_synonyms() -> dict[str, set[str]]:
@@ -230,8 +250,7 @@ class SearchIndex:
             options = {term: 1.0}
             if len(term) >= 3 and not (term.isdigit() and len(term) < 4):
                 cutoff = 80 if len(term) < 4 else 74
-                for word, ratio, _ in process.extract(term, self._vocabulary, scorer=fuzz.ratio,
-                                                      score_cutoff=cutoff, limit=12):
+                for word, ratio in _close_words(term, self._vocabulary, cutoff):
                     options[word] = max(options.get(word, 0), (ratio / 100) ** 3)
             candidates.append(options)
         result = []

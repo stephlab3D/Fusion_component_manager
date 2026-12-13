@@ -1,0 +1,11 @@
+{
+  "autodeskProduct": "Fusion360",
+  "type": "addin",
+  "id": "8f0c6c1e-5d0b-4c55-9a43-2f6f6a1f7c11",
+  "author": "Fusion Component Manager",
+  "description": {"": "Recherche et insertion des composants de la bibliothèque Fusion Component Manager"},
+  "version": "1.0.0",
+  "runOnStartup": true,
+  "supportedOS": "windows",
+  "editEnabled": false
+}

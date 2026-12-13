@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import QMessageBox, QWidget
 
@@ -37,6 +37,8 @@ class App(QObject):
         self.window: QWidget | None = None
         self._preview_job = None
         self._scan_job = None
+        self._fusion_timer = QTimer(self, interval=2000)
+        self._fusion_timer.timeout.connect(self._check_fusion_export)
 
     # --- opérations longues -------------------------------------------------
     def start(self) -> None:
@@ -48,6 +50,18 @@ class App(QObject):
             self.scan(quiet=True)
         else:
             self.build_previews()
+        self._fusion_timer.start()
+
+    def _check_fusion_export(self) -> None:
+        """Le module Fusion signale un export par un fichier : on indexe alors la bibliothèque."""
+        request = self.library.paths.scan_request
+        if self._scan_job in self.jobs.active or not request.exists():
+            return
+        try:
+            request.unlink()
+        except OSError:
+            return                           # réessayé au prochain passage
+        self.scan(quiet=True)
 
     def scan(self, quiet: bool = False) -> None:
         if self._scan_job in self.jobs.active:
@@ -130,6 +144,7 @@ class App(QObject):
         QDesktopServices.openUrl(QUrl(url))
 
     def shutdown(self) -> None:
+        self._fusion_timer.stop()
         self.jobs.shutdown()
         self.viewer_pool.close()
         self.pool.close()

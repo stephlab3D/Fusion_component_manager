@@ -218,3 +218,18 @@ def test_worker_killed_on_timeout_then_replaced(sources):
         assert convert()["ok"] and (sources / "m.npz").exists()
     finally:
         conversions.close()
+
+
+def test_f3d_preview_zstandard(tmp_path):
+    """Les archives F3D récentes utilisent la méthode ZIP 93, absente du zipfile de Python 3.13."""
+    import struct
+    import zstandard
+    from services.previews import f3d_preview
+    name, png = b"Asset/Previews/small.png", b"\x89PNG" + b"x" * 500
+    data = zstandard.compress(png)
+    common = struct.pack("<HHHHHIIIHH", 63, 0, 93, 0, 0, 0, len(data), len(png), len(name), 0)
+    local = b"PK\x03\x04" + common + name + data
+    central = b"PK\x01\x02" + struct.pack("<H", 63) + common + struct.pack("<HHHII", 0, 0, 0, 0, 0) + name
+    path = tmp_path / "a.f3d"
+    path.write_bytes(local + central + b"PK\x05\x06" + struct.pack("<HHHHIIH", 0, 0, 1, 1, len(central), len(local), 0))
+    assert f3d_preview(path) == png

@@ -32,6 +32,8 @@ class LibraryPaths:
     def backups(self) -> Path: return self.data / "backups"
     @property
     def downloads(self) -> Path: return self.data / "downloads"
+    @property
+    def scan_request(self) -> Path: return self.data / "scan.request"
 
     def create(self) -> None:
         for folder in (self.root, self.data, self.thumbnails, self.cache, self.backups, self.downloads):

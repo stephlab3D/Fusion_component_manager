@@ -37,6 +37,19 @@ Les dimensions affichées sont l'encombrement du modèle. Un STL n'a pas d'unit�
 
 L'application détecte `Fusion360.exe` et lui transmet le fichier. Un STEP ouvert dans Fusion est un solide sans historique de construction.
 
+### Module dans Fusion
+
+À installer depuis **Paramètres > Module dans Fusion**, puis redémarrer Fusion. Dans l'espace Conception : **Insérer > Bibliothèque de composants**.
+
+- Recherche identique à celle de l'application, avec miniatures et filtre par catégorie.
+- **Insérer** place le composant dans la conception active (STEP, IGES, F3D ; STL et 3MF en maillage, supposés en millimètres).
+- **Ouvrir** crée un nouveau document.
+- **Exporter vers la bibliothèque** enregistre le composant sélectionné, ou à défaut le composant actif. STEP ne garde que la géométrie ; F3D garde l'historique. Un fichier existant n'est jamais remplacé : le nouveau est numéroté.
+
+Le module lit la base sans jamais l'écrire. L'application indexe un export en quelques secondes si elle est ouverte, sinon au prochain scan.
+
+En ligne de commande : `.venv\Scripts\python.exe -m integrations.fusion360.installer install` (ou `uninstall`, `status`).
+
 ## Données
 
 | Emplacement | Contenu |
@@ -68,4 +81,4 @@ Choix techniques :
 
 ## Pas encore fait
 
-Module complémentaire dans Fusion 360, export depuis Fusion, catalogues en ligne, gestionnaire de téléchargements, exécutable Windows.
+Catalogues en ligne, gestionnaire de téléchargements, exécutable Windows.

@@ -1,9 +1,13 @@
 """Miniatures et dimensions réelles, calculées en arrière-plan."""
 from __future__ import annotations
 
+import logging
 import queue
+import struct
 import zipfile
 from pathlib import Path
+
+import zstandard
 
 from models.component import PREVIEW_FAILED, PREVIEW_PENDING, PREVIEW_READY, STATUS_OK, Component
 from services.context import JobContext
@@ -13,13 +17,23 @@ from viewers.mesh_loader import VIEWABLE_FORMATS
 
 THUMBNAIL_QUALITY = 0.004
 _FLUSH_EVERY = 25
+_ZIP_ZSTANDARD = 93                          # que zipfile ne lit pas avant Python 3.14
+log = logging.getLogger(__name__)
 
 
 def f3d_preview(path: Path) -> bytes | None:
     """Aperçu PNG que Fusion 360 enregistre dans ses archives F3D."""
     with zipfile.ZipFile(path) as archive:
-        name = next((n for n in archive.namelist() if n.lower().endswith("previews/small.png")), None)
-        return archive.read(name) if name else None
+        entry = next((i for i in archive.infolist() if i.filename.lower().endswith("previews/small.png")), None)
+        if entry is None:
+            return None
+        if entry.compress_type != _ZIP_ZSTANDARD:
+            return archive.read(entry)
+    with path.open("rb") as file:            # les versions récentes de Fusion compressent en Zstandard
+        file.seek(entry.header_offset + 26)
+        name_size, extra_size = struct.unpack("<HH", file.read(4))
+        file.seek(name_size + extra_size, 1)
+        return zstandard.ZstdDecompressor().decompress(file.read(entry.compress_size), max_output_size=entry.file_size)
 
 
 def measured_fields(result: dict, item: Component) -> dict:
@@ -67,7 +81,8 @@ def build_previews(library: Library, pool: ConversionPool, ctx: JobContext | Non
             if data:
                 target.write_bytes(data)
             results.put((item, target if data else None, {"ok": True}))
-        except (OSError, zipfile.BadZipFile) as exc:
+        except Exception as exc:             # un fichier illisible ne doit pas arrêter les suivants
+            log.warning("Aperçu F3D impossible : %s", item.path, exc_info=True)
             results.put((item, None, {"ok": False, "error": f"Archive F3D illisible : {exc}"}))
 
     while done < len(items):

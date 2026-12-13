@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QSpinBox, QWidget
 
 from config.paths import LOG_DIR
+from integrations.fusion360 import installer
 from integrations.fusion360.launcher import find_fusion, reveal
 from ui.styles import theme
 from ui.widgets.common import Page, button, label, panel
@@ -29,6 +30,16 @@ class SettingsPage(Page):
         form.addRow("Fusion 360", self._with_button(self.fusion, "Parcourir", self.choose_fusion))
         self.fusion_state = label("", "muted", wrap=True)
         form.addRow("", self.fusion_state)
+        self.addin_state = label("", "muted", wrap=True)
+        self.addin_install = button("Installer", slot=self.install_addin)
+        self.addin_remove = button("Désinstaller", slot=self.remove_addin)
+        addin = QWidget()
+        row = QHBoxLayout(addin)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.addin_state, 1)
+        row.addWidget(self.addin_install)
+        row.addWidget(self.addin_remove)
+        form.addRow("Module dans Fusion", addin)
 
         self.scan = QCheckBox("Scanner la bibliothèque et les dossiers surveillés au démarrage", checked=settings.scan_on_start)
         self.scan.toggled.connect(lambda on: self._set("scan_on_start", on))
@@ -63,6 +74,25 @@ class SettingsPage(Page):
         found = find_fusion(self.app.settings.fusion_path)
         self.fusion_state.setText(f"Détecté : {found}" if found else "Fusion 360 n'a pas été trouvé sur ce PC.")
         self.fusion_state.setStyleSheet(f"color: {theme.MUTED if found else theme.WARN};")
+
+        state = installer.status(self.app.library.paths.root)
+        self.addin_state.setText({"absent": "Non installé. Il ajoute la bibliothèque dans le menu Insérer de Fusion.",
+                                  "obsolete": "À mettre à jour : version ou bibliothèque différente.",
+                                  "installed": "Installé. Dans Fusion : Insérer, puis Bibliothèque de composants."}[state])
+        self.addin_install.setText({"absent": "Installer", "obsolete": "Mettre à jour", "installed": "Réinstaller"}[state])
+        self.addin_remove.setVisible(state != "absent")
+
+    def install_addin(self) -> None:
+        if self.app.attempt(installer.install, self.app.library.paths.root):
+            self.app.message.emit("Module installé, actif au prochain démarrage de Fusion", "info")
+        self.reload()
+
+    def remove_addin(self) -> None:
+        if QMessageBox.question(self, "Désinstaller le module", "Retirer le module de Fusion 360 ?\n"
+                                "La bibliothèque n'est pas modifiée.") == QMessageBox.Yes:
+            if self.app.attempt(installer.uninstall):
+                self.app.message.emit("Module retiré, effectif au prochain démarrage de Fusion", "info")
+            self.reload()
 
     def _set(self, key: str, value) -> None:
         setattr(self.app.settings, key, value)
