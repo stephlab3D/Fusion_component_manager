@@ -199,7 +199,7 @@ La bibliothèque y est vide. « Compléter la collection » la remplit sur les d
 1. Augmenter `VERSION` et décrire la nouveauté dans `NOTES` (`config/version.py`), puis lancer `installer\build.py`.
 2. Transmettre le ZIP (Paramètres, « Mises à jour », « Depuis un ZIP »), ou déposer **le ZIP et `version.json`** à l'emplacement indiqué dans les paramètres : un dossier (réseau, clé, dossier synchronisé) ou une adresse `https` directe. L'application y regarde au démarrage et propose la nouvelle version.
 
-`UPDATE_SOURCE` dans `config/version.py` fixe l'emplacement livré avec le programme : la dernière publication de [ce dépôt](https://github.com/stephlab3D/Fusion_component_manager/releases). Pour publier, crée une « release » `vX.Y.Z` et joins-y le ZIP et `version.json` du dossier `livraison`.
+`UPDATE_SOURCE` dans `config/version.py` fixe l'emplacement livré avec le programme : la dernière publication de [ce dépôt](https://github.com/stephlab3D/Fusion_component_manager/releases). Pour publier, pousse le tag `vX.Y.Z` : GitHub construit le programme, l'essaie et publie le ZIP avec `version.json` (`.github/workflows/publier.yml`).
 
 Avant de s'installer, la nouvelle version est comparée à l'empreinte annoncée, extraite à part, puis essayée sur le PC (construction et affichage d'une pièce). La base est sauvegardée. Si un fichier ne peut pas être remplacé, l'ancien programme est remis. `config`, `logs` et la bibliothèque ne sont pas touchés. Moteur : `services/updates.py`.
 

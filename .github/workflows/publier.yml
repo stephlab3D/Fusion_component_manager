@@ -1,0 +1,44 @@
+# Un tag vX.Y.Z construit le programme, l'essaie et publie le ZIP lu par les mises à jour de l'application.
+name: Publier
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+permissions:
+  contents: write
+jobs:
+  publier:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Vérifier le numéro de version
+        shell: pwsh
+        run: |
+          $v = python -c "from config.version import VERSION; print(VERSION)"
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Le tag $env:GITHUB_REF_NAME ne correspond pas à la version $v" }
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pytest -q
+      - run: python installer/build.py
+      - name: Essayer l'exécutable construit
+        shell: pwsh
+        run: |
+          $r = "$env:RUNNER_TEMP\essai.json"
+          Start-Process dist\FusionComponentManager\FusionComponentManager.exe -ArgumentList '--verifier', $r -Wait
+          Get-Content $r
+          if (-not (Get-Content $r | ConvertFrom-Json).ok) { throw "L'exécutable a échoué à son essai" }
+      - name: Publier
+        shell: pwsh
+        run: |
+          python -c "from config.version import NOTES; open('notes.txt','w',encoding='utf-8').write(NOTES)"
+          # Brouillon d'abord : la version n'est visible qu'une fois les deux fichiers envoyés.
+          gh release create $env:GITHUB_REF_NAME --draft --verify-tag --title "Version $env:GITHUB_REF_NAME" --notes-file notes.txt
+          if ($LASTEXITCODE) { throw "Création impossible" }
+          gh release upload $env:GITHUB_REF_NAME (Get-ChildItem livraison\*.zip).FullName livraison\version.json
+          if ($LASTEXITCODE) { throw "Envoi impossible" }
+          gh release edit $env:GITHUB_REF_NAME --draft=false --latest
