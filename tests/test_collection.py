@@ -16,6 +16,7 @@ from collection.verify import MANUAL, UNCHECKED, VERIFIED, check
 from online.http import OnlineError
 from services.context import JobContext
 from services.search import Filters
+from viewers.scene import opengl_ready
 
 BEARING = [("cylindre", 8), ("cote", 22), ("cote", 22), ("cote", 7)]
 
@@ -100,7 +101,7 @@ def test_collect_verify_and_resume(library, pool, web, sources):
     assert len(list(folder.iterdir())) == 2
     item = library.repo.by_hash(hashlib.sha256(good).hexdigest())
     assert (item.category_label, item.subcategory) == ("Roulements", "Roulements miniatures")
-    assert item.manufacturer == "" and item.license == "MIT" and item.thumbnail
+    assert item.manufacturer == "" and item.license == "MIT" and bool(item.thumbnail) == opengl_ready()
     assert tool.store.entry(item.id).verification == VERIFIED
     assert not list(library.paths.downloads.glob("*.part"))
 
