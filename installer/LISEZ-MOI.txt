@@ -19,7 +19,8 @@ Il faut Internet et environ 5 Go libres. On peut interrompre, la collecte repren
 Pour l'utiliser dans Fusion : ouvre Fusion une fois, puis Paramètres, « Module dans Fusion », « Installer ».
 
 METTRE À JOUR
-Paramètres, « Mises à jour », « Depuis un ZIP » : choisis le nouveau ZIP, sans l'extraire.
+Au démarrage, un bouton « Mise à jour » apparaît dans le menu quand une nouvelle version existe.
+Sans Internet : Paramètres, « Mises à jour », « Depuis un ZIP », puis choisis le nouveau ZIP, sans l'extraire.
 La bibliothèque et les réglages sont conservés. Si la nouvelle version ne marche pas sur ce PC, l'ancienne reste en place.
 
 DÉSINSTALLER
