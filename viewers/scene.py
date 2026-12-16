@@ -117,7 +117,8 @@ def opengl_ready() -> bool:
     from vtkmodules.vtkRenderingCore import vtkRenderWindow
     window = vtkRenderWindow()
     window.SetOffScreenRendering(1)
-    return bool(window.SupportsOpenGL())
+    # VTK se rabat sur ce type quand OpenGL manque, et plante ensuite faute de osmesa.dll.
+    return window.GetClassName() != "vtkOSOpenGLRenderWindow" and bool(window.SupportsOpenGL())
 
 
 def render_png(mesh: MeshData, path: str, size: int = 320) -> bool:
