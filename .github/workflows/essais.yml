@@ -1,0 +1,28 @@
+# Essais à chaque modification de main ; les échecs sont résumés en annotations.
+name: Essais
+on:
+  push:
+    branches: [main]
+jobs:
+  essais:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Essais
+        shell: pwsh
+        run: |
+          python -m pytest -q --tb=short | Tee-Object essais.txt
+          $code = $LASTEXITCODE
+          if ($code) {
+            $t = (Get-Content essais.txt | Where-Object { $_ -match '^(FAILED|ERROR|E  |tests\\)' }) -join '%0A'
+            for ($i = 0; $i -lt $t.Length -and $i -lt 24000; $i += 3500) { "::error::" + $t.Substring($i, [Math]::Min(3500, $t.Length - $i)) }
+          }
+          exit $code
