@@ -6,6 +6,8 @@ Bibliothèque locale de composants CAO pour Windows : classement, recherche tol�
 
 Double-clique sur `dist\FusionComponentManager\FusionComponentManager.exe` (voir [Exécutable](#exécutable)), ou sur `Lancer Fusion Component Manager.bat` pour la version source.
 
+Sur un autre PC : voir [Installer sur un autre PC](#installer-sur-un-autre-pc).
+
 Version source sur un autre PC (Python 3.13 64 bits requis) :
 
 ```powershell
@@ -183,6 +185,23 @@ Le programme est créé dans `dist\FusionComponentManager` (environ 500 Mo, dont
 - Une reconstruction remplace le programme et conserve `config` et `logs`. À la première construction, les préférences de la version source sont reprises.
 - Le fichier n'est pas signé : sur un autre PC, Windows peut afficher un avertissement SmartScreen.
 - N'ouvre pas en même temps la version source et l'exécutable sur la même bibliothèque.
+
+## Installer sur un autre PC
+
+La construction crée aussi `livraison\FusionComponentManager-X.Y.Z.zip` et `livraison\version.json`. Le ZIP ne contient ni tes réglages ni ta bibliothèque. Sur l'autre PC : extraire le ZIP, double-cliquer sur `Installer.cmd`, choisir les dossiers. Aucun droit administrateur ; `LISEZ-MOI.txt` donne le détail.
+
+La bibliothèque y est vide. « Compléter la collection » la remplit sur les deux pages de collection (environ 5 Go). Les modèles KiCad indexés dans tes propres dossiers n'en font pas partie.
+
+## Mises à jour
+
+1. Augmenter `VERSION` et décrire la nouveauté dans `NOTES` (`config/version.py`), puis lancer `installer\build.py`.
+2. Transmettre le ZIP (Paramètres, « Mises à jour », « Depuis un ZIP »), ou déposer **le ZIP et `version.json`** à l'emplacement indiqué dans les paramètres : un dossier (réseau, clé, dossier synchronisé) ou une adresse `https` directe. L'application y regarde au démarrage et propose la nouvelle version.
+
+`UPDATE_SOURCE` dans `config/version.py` fixe l'emplacement livré avec le programme.
+
+Avant de s'installer, la nouvelle version est comparée à l'empreinte annoncée, extraite à part, puis essayée sur le PC (construction et affichage d'une pièce). La base est sauvegardée. Si un fichier ne peut pas être remplacé, l'ancien programme est remis. `config`, `logs` et la bibliothèque ne sont pas touchés. Moteur : `services/updates.py`.
+
+L'empreinte protège d'un fichier abîmé, pas d'un emplacement piraté : n'indique qu'un emplacement que tu contrôles.
 
 ## Limites connues
 

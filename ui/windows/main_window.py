@@ -12,7 +12,7 @@ from models.categories import ELECTRONIC, MECHANICAL
 from models.component import SUPPORTED_FORMATS
 from ui.dialogs.component_dialogs import FILE_FILTER, ImportDialog, show_report
 from ui.styles import theme
-from ui.widgets.common import StatusArea, label
+from ui.widgets.common import StatusArea, button, label
 from ui.windows.browser_page import BrowserPage
 from ui.windows.collection_page import CollectionPage
 from ui.windows.dashboard_page import DashboardPage
@@ -76,6 +76,13 @@ class MainWindow(QMainWindow):
                 ("settings", "Paramètres", "settings", SettingsPage(app))):
             self._add_page(key, title, icon, page)
         self.menu.addStretch()
+        self.update_button = button("", "download", app.updater.propose, "primary")
+        self.update_button.hide()
+        holder = QHBoxLayout()
+        holder.setContentsMargins(12, 0, 12, 4)
+        holder.addWidget(self.update_button)
+        self.menu.addLayout(holder)
+        app.updater.available.connect(self._show_update)
         app.navigate.connect(self.go)
         app.show_component.connect(self._show_component)
         self.go("dashboard")
@@ -98,6 +105,10 @@ class MainWindow(QMainWindow):
         self.stack.setCurrentWidget(self.pages[key])
         if tab:
             self.pages[key].show_tab(tab)
+
+    def _show_update(self, version: str) -> None:
+        self.update_button.setText(f"Mise à jour {version}")
+        self.update_button.show()
 
     def search_library(self, text: str) -> None:
         self.go("all")

@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox, QSpinBox, QWidget
 
 from config.paths import LOG_DIR
+from config.version import UPDATE_SOURCE, VERSION
 from integrations.fusion360 import installer
 from integrations.fusion360.launcher import find_fusion, reveal
 from ui.styles import theme
@@ -40,6 +41,23 @@ class SettingsPage(Page):
         row.addWidget(self.addin_install)
         row.addWidget(self.addin_remove)
         form.addRow("Module dans Fusion", addin)
+
+        self.update_state = label("", "muted", wrap=True)
+        updates = QWidget()
+        row = QHBoxLayout(updates)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.update_state, 1)
+        row.addWidget(button("Rechercher", slot=lambda: app.updater.check()))
+        row.addWidget(button("Depuis un ZIP", slot=app.updater.choose_archive))
+        form.addRow("Mises à jour", updates)
+        self.update_source = QLineEdit(settings.update_source, placeholderText=UPDATE_SOURCE or "Dossier, ou adresse https de version.json")
+        self.update_source.editingFinished.connect(lambda: self._set("update_source", self.update_source.text().strip()))
+        form.addRow("", self._with_button(self.update_source, "Parcourir", self.choose_update_source))
+        self.updates = QCheckBox("Rechercher une mise à jour au démarrage", checked=settings.check_updates)
+        self.updates.toggled.connect(lambda on: self._set("check_updates", on))
+        form.addRow("", self.updates)
+        app.updater.state.connect(self.update_state.setText)
+        self.update_state.setText(f"Version {VERSION}")
 
         self.scan = QCheckBox("Scanner la bibliothèque et les dossiers surveillés au démarrage", checked=settings.scan_on_start)
         self.scan.toggled.connect(lambda on: self._set("scan_on_start", on))
@@ -97,6 +115,12 @@ class SettingsPage(Page):
     def _set(self, key: str, value) -> None:
         setattr(self.app.settings, key, value)
         self.app.settings.save()
+
+    def choose_update_source(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "Dossier où les mises à jour sont déposées")
+        if folder:
+            self.update_source.setText(str(Path(folder)))
+            self._set("update_source", str(Path(folder)))
 
     def choose_fusion(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Fusion 360", "", "Fusion360.exe (Fusion360.exe)")

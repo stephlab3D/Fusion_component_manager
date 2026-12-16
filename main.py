@@ -59,6 +59,21 @@ def create_window():
 
 
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1].startswith("--"):
+        # Installation et remplacement : le journal ne doit pas bloquer le dossier du programme.
+        import tempfile
+        from pathlib import Path
+
+        from config import paths
+        paths.LOG_DIR = Path(tempfile.gettempdir()) / "FusionComponentManager"
+        _configure_logging()
+        if sys.argv[1] == "--installer":
+            from ui.setup import run
+            return run()
+        from services.updates import command_line
+        if command_line(sys.argv[1:]):
+            return 0
+        return 2
     _configure_logging()
     if sys.platform == "win32":
         import ctypes

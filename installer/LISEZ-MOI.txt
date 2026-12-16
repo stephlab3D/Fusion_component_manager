@@ -1,0 +1,29 @@
+FUSION COMPONENT MANAGER {VERSION}
+Windows 10 ou 11, 64 bits.
+
+INSTALLER
+1. Clic droit sur le ZIP, « Extraire tout… ».
+2. Dans le dossier obtenu, double-clique sur Installer.cmd.
+3. Choisis les dossiers si besoin, puis « Installer ».
+   Le premier démarrage peut prendre une minute.
+
+Le programme n'est pas signé : Windows peut afficher « Windows a protégé votre ordinateur ».
+Si ce ZIP vient bien de la personne qui te l'a donné : « Informations complémentaires », puis « Exécuter quand même ».
+
+PREMIER DÉMARRAGE
+La bibliothèque est vide. Pour la remplir :
+- Collection mécanique, puis « Compléter la collection » ;
+- Collection électronique, puis « Compléter la collection ».
+Il faut Internet et environ 5 Go libres. On peut interrompre, la collecte reprend où elle s'était arrêtée.
+
+Pour l'utiliser dans Fusion : ouvre Fusion une fois, puis Paramètres, « Module dans Fusion », « Installer ».
+
+METTRE À JOUR
+Paramètres, « Mises à jour », « Depuis un ZIP » : choisis le nouveau ZIP, sans l'extraire.
+La bibliothèque et les réglages sont conservés. Si la nouvelle version ne marche pas sur ce PC, l'ancienne reste en place.
+
+DÉSINSTALLER
+1. Paramètres, « Module dans Fusion », « Désinstaller ».
+2. Ferme l'application, puis supprime son dossier
+   (par défaut %LOCALAPPDATA%\Programs\FusionComponentManager) et les raccourcis.
+La bibliothèque est dans un autre dossier : elle n'est pas supprimée.

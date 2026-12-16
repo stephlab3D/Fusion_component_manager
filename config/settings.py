@@ -29,6 +29,8 @@ class Settings:
     backup_keep: int = 15
     fusion_path: str = ""                    # vide : détection automatique
     window_geometry: str = ""
+    check_updates: bool = True
+    update_source: str = ""                  # vide : adresse livrée avec le programme
 
     @classmethod
     def load(cls, path: Path = CONFIG_FILE) -> "Settings":

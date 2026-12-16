@@ -20,6 +20,7 @@ from services.conversion import ConversionPool
 from services.library import Library, LibraryError, Report
 from services.previews import build_previews, prune_cache
 from ui.jobs import JobManager
+from ui.updates import Updater
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +45,7 @@ class App(QObject):
         self.downloads = DownloadManager(library, lambda item: self.jobs.post(self.download_changed.emit, item))
         self.collections = {domain.key: Collector(library, self.pool, domain) for domain in DOMAINS}
         self.window: QWidget | None = None
+        self.updater = Updater(self)
         self._preview_job = None
         self._scan_job = None
         self._fusion_timer = QTimer(self, interval=2000)
@@ -61,6 +63,7 @@ class App(QObject):
         else:
             self.build_previews()
         self._fusion_timer.start()
+        self.updater.start()
 
     def _check_fusion_export(self) -> None:
         """Le module Fusion signale un export par un fichier : on indexe alors la bibliothèque."""

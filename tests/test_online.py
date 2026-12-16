@@ -80,7 +80,8 @@ def wait(item, condition=lambda i: not i.active):
 
 
 def big_step(size=3_000_000):
-    return b"ISO-10303-21;\n" + b"/* x */" * (size // 7) + b"\nEND-ISO-10303-21;\n"
+    """Contenu varié : un motif répété bloque Windows Defender une quinzaine de secondes à l'ouverture."""
+    return b"ISO-10303-21;\n" + b"".join(b"/* %08d */\n" % i for i in range(size // 15)) + b"\nEND-ISO-10303-21;\n"
 
 
 def test_download_then_store(manager, server, library, sources):
