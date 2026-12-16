@@ -1,6 +1,8 @@
 """Construction des acteurs VTK, partagée par le visualiseur et les miniatures."""
 from __future__ import annotations
 
+import functools
+
 import numpy as np
 import vtkmodules.vtkInteractionStyle  # noqa: F401  (enregistre les fabriques VTK)
 import vtkmodules.vtkRenderingOpenGL2  # noqa: F401
@@ -109,8 +111,19 @@ def _fill_frame(renderer: vtkRenderer, vertices: np.ndarray, margin: float = 0.9
         renderer.GetActiveCamera().Zoom(margin / extent)
 
 
-def render_png(mesh: MeshData, path: str, size: int = 320) -> None:
-    """Rendu hors écran d'une miniature isométrique sur fond transparent."""
+@functools.cache
+def opengl_ready() -> bool:
+    """Faux sans pilote graphique (machine virtuelle, serveur) : y dessiner ferait planter le processus."""
+    from vtkmodules.vtkRenderingCore import vtkRenderWindow
+    window = vtkRenderWindow()
+    window.SetOffScreenRendering(1)
+    return bool(window.SupportsOpenGL())
+
+
+def render_png(mesh: MeshData, path: str, size: int = 320) -> bool:
+    """Rendu hors écran d'une miniature isométrique sur fond transparent ; faux si ce PC ne sait pas dessiner en 3D."""
+    if not opengl_ready():
+        return False
     from vtkmodules.vtkIOImage import vtkPNGWriter
     from vtkmodules.vtkRenderingCore import vtkRenderWindow, vtkWindowToImageFilter
 
@@ -137,3 +150,4 @@ def render_png(mesh: MeshData, path: str, size: int = 320) -> None:
     writer.SetInputConnection(grab.GetOutputPort())
     writer.Write()
     window.Finalize()
+    return True

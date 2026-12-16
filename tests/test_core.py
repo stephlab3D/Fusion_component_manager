@@ -11,6 +11,7 @@ from services.context import JobContext
 from services.conversion import ConversionPool
 from services.library import Library, LibraryError
 from services.previews import build_previews
+from viewers.scene import opengl_ready
 
 
 def digest(path):
@@ -32,7 +33,10 @@ def test_import_and_preview(library, sources, pool, maker, name, size):
     assert build_previews(library, pool)["failed"] == 0
     item = library.repo.get(report.added[0])
     assert (item.dim_x, item.dim_y, item.dim_z) == pytest.approx(size, rel=0.01)
-    assert (library.paths.thumbnails / item.thumbnail).stat().st_size > 500
+    if opengl_ready():
+        assert (library.paths.thumbnails / item.thumbnail).stat().st_size > 500
+    else:                                    # machines de GitHub : dimensions lues, pas d'image
+        assert item.thumbnail == ""
     assert digest(original) == before == digest(item.file) and library.is_inside(item.file)
 
 

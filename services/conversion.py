@@ -39,7 +39,7 @@ def _worker_main(conn) -> None:
             if task["mesh"]:
                 mesh.save(Path(task["mesh"]))
             if task["png"]:
-                render_png(mesh, task["png"])
+                result["image"] = render_png(mesh, task["png"])
         except MemoryError:
             result = {"ok": False, "error": "Mémoire insuffisante"}
         except Exception as exc:  # renvoyée à l'interface, jamais masquée

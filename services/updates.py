@@ -284,7 +284,7 @@ def run_self_test(answer: Path) -> None:
                         raise RuntimeError(output.get("error") or "conversion sans réponse")
             finally:
                 pool.close()
-            if not image.is_file():
+            if output["image"] and not image.is_file():
                 raise RuntimeError("aperçu 3D absent")
         result["ok"] = True
     except Exception as exc:                 # tout échec doit être rapporté à la version en place

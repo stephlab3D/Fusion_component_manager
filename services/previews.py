@@ -99,7 +99,7 @@ def build_previews(library: Library, pool: ConversionPool, ctx: JobContext | Non
         if not result.get("cancelled"):
             on_measured(item, result)
         if result["ok"]:
-            values = dict(preview_state=PREVIEW_READY, preview_error="", thumbnail=target.name if target else "")
+            values = dict(preview_state=PREVIEW_READY, preview_error="", thumbnail=target.name if target and result.get("image", True) else "")
             if "size" in result:
                 values |= measured_fields(result, item)
             pending.append((item.id, values))
